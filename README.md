@@ -6,9 +6,11 @@
 
 **Week 2 hardware progress:** the Raspberry Pi 5 (running Raspberry Pi OS), touchscreen display, and Arducam IMX708 camera module have been acquired and set up. After troubleshooting the camera ribbon-cable connection, the camera works and has captured a test image on the Pi. Camera-based ingredient recognition and full hardware/software integration (the app running on the Pi touchscreen, camera capture feeding the scan flow) have **not** been built yet.
 
+**Week 3 (in progress, Nov 25):** scope refined to v3 — *discover recipes from real creators, learn to cook them your way* ([PROJECT_SCOPE](docs/PROJECT_SCOPE.md), ADR-030). Raspberry Pi deployment is prepared — the backend can now serve the built frontend from one local process, with a systemd service and kiosk launcher in [device/](device/README.md) — and rehearsed on a Mac, but **not yet run on the Pi**. Hardware: Pi 5 (2 GB), Eyoyo 7-inch 1024×600 touchscreen, Arducam IMX708.
+
 ## Product areas
-1. **Ingredient scanning** — Pi camera capture, AI recognition (Week 2), user confirms/corrects results, then optionally enters an exact quantity, an estimate, or skips quantity.
-2. **Recipe discovery** — curated original recipes first, then a supported external provider; later, *permitted* creator-site imports. Ranked by available/missing ingredients, time, servings, and preferences, with source attribution and only provider-verified ratings.
+1. **Ingredient scanning** — Pi camera capture or photo upload, AI recognition (a core goal; a labelled mock stands in until real recognition is configured, consented to and tested), user confirms/corrects results, then optionally enters an exact quantity, an estimate, or skips quantity.
+2. **Recipe discovery** — original sample recipes plus authorized external providers behind one registry (TheMealDB first); creator, publisher and provider attribution; *permitted* sources only. Ranked by available/missing ingredients, time, servings, and preferences, with source attribution and only provider-verified ratings.
 3. **Recipe viewing & cooking** — full recipe view (ingredients, quantities, directions, notes, substitutions, safety cautions) and a separate step-by-step cooking mode, both rendered from the same structured recipe record. Timers are an enhancement.
 4. **Kitchen inventory** — confirmed ingredients saved with exact/estimated/unknown quantities and units; recipe-completion deductions proposed, confirmed, and undoable; low-stock indicators.
 5. **Grocery list** — missing recipe ingredients and manual items, purchased status, optional quantities; kept separate from owned inventory. Phone access later.
@@ -37,13 +39,14 @@ Priorities: **P0** end-to-end scan → confirm → match → full recipe view �
 | Grocery list | Manual + recipe items, purchased, move to kitchen | Implemented (demo) | Add / edit / remove; “Add” on recipe cards and the recipe view adds missing items (recipe amount) and shortages (backend shortfall). Duplicates combine only when the backend says amounts are compatible; otherwise kept separate with a note. Purchased ≠ owned: moving to My Kitchen is a separate two-step, confirmed action. Stored in browser localStorage |
 | Platform | Reset demo data | Implemented | Home → “Reset demo data” (confirmation) clears inventory, groceries and the pending undo |
 | Platform | Touchscreen layout | Implemented | Designed for 1280×720 landscape; responsive to desktop and phone widths |
-| Platform | Device preview / kiosk | Implemented | Desktop "Device preview" shows the app in a simulated 1280×720 bezel; `?mode=kiosk` fills the screen with no bezel. Not yet tested on Pi hardware |
-| Platform | Server persistence | Planned | SQLite in Week 3 |
+| Platform | Device preview / kiosk | Implemented | Desktop "Device preview" shows the app in a simulated 1280×720 bezel; `?mode=kiosk` fills the screen with no bezel. Not yet tested on Pi hardware (the Pi display is 1024×600) |
+| Platform | Raspberry Pi deployment | Prepared, not yet run on the Pi | Optional `SKH_STATIC_DIR` makes the backend also serve the built frontend (one process, localhost only; tested). systemd user service + Chromium kiosk launcher in `device/`. Rehearsed on a Mac with the full browser walkthrough passing |
+| Platform | Server persistence | Deferred | SQLite deferred past the Dec 7 demo (ADR-030); demo data stays in browser storage |
 
 ## Architecture
 - `frontend/` — React + TypeScript + Vite, no extra runtime dependencies. `src/screens/` (Home, Scan, Kitchen, Recipes, Recipe, Cook), `src/components/` (nav rail, device frame, quantity editor, UI primitives, icons), `src/api.ts`, `src/types.ts`, `src/state.tsx` + `src/storage.ts` (versioned localStorage), `src/router.ts` (hash routes), `src/styles.css`
 - `backend/` — FastAPI + Pydantic. `app/models.py` (schemas), `app/units.py` + `app/quantities.py` (units, conversion, comparison), `app/catalog.py` (ingredient catalog), `app/data.py` (sample recipes), `app/matching.py`, `app/deductions.py`, `app/main.py` (routes)
-- `device/` — future Raspberry Pi camera adapter (Picamera2 runs only on Raspberry Pi OS)
+- `device/` — Raspberry Pi deployment: systemd service, kiosk launcher and setup steps ([device/README.md](device/README.md)). No Pi-only Python packages are used by the backend or its tests
 - `docs/` — scope, architecture, data models, decisions, roadmap, backlog, hardware, journal, portfolio copy
 
 See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) and the proposed schemas in [docs/DATA_MODELS.md](docs/DATA_MODELS.md).
@@ -175,7 +178,7 @@ Planned endpoints (scans, inventory, deductions, grocery list) are listed in [do
 - Restricted-instruction recipes show no link to the source URL (no such recipes exist yet).
 
 ## Hardware
-Status (Nov 22, 2026): Raspberry Pi 5 running Raspberry Pi OS, touchscreen display, and Arducam IMX708 camera module acquired and configured; camera ribbon-cable connectivity was troubleshot and a test image captured. The app has not yet been run on the Pi touchscreen, and the camera is not yet connected to the app. See [docs/HARDWARE.md](docs/HARDWARE.md).
+Status (Nov 22, 2026): Raspberry Pi 5 running Raspberry Pi OS, touchscreen display, and Arducam IMX708 camera module acquired and configured; camera ribbon-cable connectivity was troubleshot and a test image captured. The app has not yet been run on the Pi touchscreen, and the camera is not yet connected to the app. See [docs/HARDWARE.md](docs/HARDWARE.md). Update (Nov 25): the board is a Pi 5 **2 GB** and the display an **Eyoyo 7-inch 1024×600**; deployment steps are in [device/README.md](device/README.md).
 
 Original plan: Raspberry Pi 5 2GB or 4GB, official Camera Module 3, official 7-inch Touch Display 2. Verify retailer stock, total delivered price, cable and enclosure compatibility before ordering. The 7-inch panel is portrait-native; test landscape layout before enclosure design. See [docs/HARDWARE.md](docs/HARDWARE.md).
 

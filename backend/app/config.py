@@ -4,10 +4,15 @@ CORS_ORIGINS — comma-separated list of browser origins allowed to call the API
 e.g. "https://your-frontend.onrender.com". When unset, only the local Vite dev
 and preview origins are allowed. A wildcard ("*") is refused so a production
 deployment can't accidentally accept every origin (ADR-028).
+
+SKH_STATIC_DIR — optional path to the built frontend (frontend/dist). When set,
+the backend also serves the frontend from the same origin, as on the Raspberry Pi
+kiosk (ADR-031). Unset = API only, as in development, tests and on Render.
 """
 from __future__ import annotations
 
 import os
+from pathlib import Path
 from urllib.parse import urlsplit
 
 DEV_ORIGINS = [
@@ -37,3 +42,24 @@ def parse_origins(raw: str | None) -> list[str]:
 
 def cors_origins() -> list[str]:
     return parse_origins(os.environ.get("CORS_ORIGINS"))
+
+
+def parse_static_dir(raw: str | None) -> Path | None:
+    """Parse SKH_STATIC_DIR (ADR-031). Empty/unset → None (API only, the default).
+
+    When set, it must be an existing directory containing index.html (a production
+    `npm run build` output); otherwise startup fails loudly instead of serving nothing.
+    The value comes from the operator's environment, never from a request.
+    """
+    if raw is None or not raw.strip():
+        return None
+    path = Path(raw.strip()).expanduser().resolve()
+    if not path.is_dir():
+        raise ValueError(f"SKH_STATIC_DIR {raw.strip()!r} is not a directory")
+    if not (path / "index.html").is_file():
+        raise ValueError(f"SKH_STATIC_DIR {raw.strip()!r} has no index.html — run `npm run build` and copy frontend/dist")
+    return path
+
+
+def static_dir() -> Path | None:
+    return parse_static_dir(os.environ.get("SKH_STATIC_DIR"))

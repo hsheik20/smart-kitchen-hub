@@ -1,0 +1,20 @@
+# Smart Kitchen Hub backend + built frontend on the Raspberry Pi (ADR-031).
+# A systemd *user* service: runs as the desktop user, needs no root, and %h is that user's home.
+# Assumes the repository is cloned at ~/smart-kitchen-hub (edit the paths below if not).
+#
+# Install:   mkdir -p ~/.config/systemd/user && cp ~/smart-kitchen-hub/device/skh-backend.service ~/.config/systemd/user/
+#            systemctl --user daemon-reload && systemctl --user enable --now skh-backend
+#            sudo loginctl enable-linger "$USER"      # start at boot, before the desktop logs in
+# Logs:      journalctl --user -u skh-backend -f
+[Unit]
+Description=Smart Kitchen Hub (API + built frontend, localhost only)
+
+[Service]
+WorkingDirectory=%h/smart-kitchen-hub/backend
+Environment=SKH_STATIC_DIR=%h/smart-kitchen-hub/frontend/dist
+ExecStart=%h/smart-kitchen-hub/backend/.venv/bin/uvicorn app.main:app --host 127.0.0.1 --port 8000 --workers 1
+Restart=on-failure
+RestartSec=3
+
+[Install]
+WantedBy=default.target

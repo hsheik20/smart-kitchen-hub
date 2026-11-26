@@ -1,23 +1,57 @@
-# Five-week roadmap and budgeted hours — v2 (Nov 14, 2026)
+# Five-week roadmap and budgeted hours — v3 (Nov 25, 2026)
 
-The course expects approximately 40–60 hours **per person**. This plan targets about 50 hours. v2 adds inventory and grocery planning (P1), so the cut line matters: **P0 must be stable before P1 work starts**, and P1 may be demonstrated partially if clearly labelled. Backlog IDs refer to [BACKLOG.md](BACKLOG.md).
+The course expects approximately 40–60 hours **per person**. This plan targets about 50 hours. v2 added inventory and grocery planning (P1), so the cut line matters: **P0 must be stable before P1 work starts**, and P1 may be demonstrated partially if clearly labelled. v3 (ADR-030) re-plans Weeks 3–4 around Pi deployment, camera capture, external recipe discovery and skill-adaptive guidance, and defers SQLite past the demo. Backlog IDs refer to [BACKLOG.md](BACKLOG.md).
 
 | Week | Dates | Focus | Target evidence | Backlog | Hours |
 |---|---|---|---|---|---|
 | 1 | Nov 9–15 | Scope, docs, scaffold, labelled simulated demo of all five areas | Docs, passing tests/build, screenshots, portfolio progress card | SKH-01–06 (partial), SKH-19 | 9 |
 | 2 | Nov 16–22 | Scan pipeline + structured recipes | Pi camera photo (or labelled fallback), upload validation, vision/mock adapter, confirm/edit UI with quantity entry, structured seed recipes, full recipe view | SKH-02, 03, 05, 07, 08, 09 | 12 |
-| 3 | Nov 23–29 (Thanksgiving Nov 26) | Discovery + persistence | Quantity-aware matching with ranking reasons, time/servings filters, TheMealDB adapter, SQLite inventory, grocery list basics | SKH-04, 10, 11, 12, 13, 16 | 12 |
-| 4 | Nov 30–Dec 6 | Inventory actions + integration | Deduction preview/confirm/undo, low-stock indicators, Pi touchscreen kiosk, timers/error states; **demo freeze Dec 6** | SKH-14, 15, 17, 18 | 12 |
+| 3 | Nov 23–29 (Thanksgiving Nov 26) | Pi deployment + camera pipeline (v3) | App running on the Pi touchscreen, blocking 1024×600 fixes, camera capture, validated upload, labelled mock recognition into the existing confirmation flow | SKH-07, 08, 17 | 12 |
+| 4 | Nov 30–Dec 6 | Discovery + guidance (v3) | Recipe provider registry, TheMealDB, expanded catalog with "can't check" state, top 5/10 with reasons, minimal skill-adaptive guidance, offline rehearsal on the Pi; **demo freeze Dec 6** | SKH-10a, 10b, 28, 29, 30, 31 | 12 |
 | 5 | Dec 7–13 | Show-and-tell, validation, documentation | Dec 7 demo; final portfolio Dec 13 | SKH-20 | 5 |
 | | | **Total** | | | **50** |
 
-If behind schedule, cut in this order: timers (SKH-18) → low stock (SKH-15) → TheMealDB (SKH-10, keep seed recipes) → deductions undo UI polish. Never cut P0 items or simulation labelling.
+Rows for Weeks 3–4 were re-planned on Nov 25 (v3). The v2 rows were: Week 3 "Discovery + persistence" (SKH-04, 10, 11, 12, 13, 16) and Week 4 "Inventory actions + integration" (SKH-14, 15, 17, 18). SKH-13, 14, 15 and 16 were finished early as browser demo data; SKH-12 is deferred.
+
+## Week 3 plan (v3, Wed Nov 25 – Sun Nov 29; 12 h including 2 h contingency)
+| # | Milestone | Depends on | Hours | Acceptance criteria |
+|---|---|---|---:|---|
+| M3.0 | Scope docs + ADR-030 | Owner approval | 0.75 | PROJECT_SCOPE v3, ROADMAP v3, BACKLOG updated; stale SKH-01/04 notes fixed |
+| M3.1 | App deployed on the Pi (SKH-17) | — | 2.5 | uvicorn serves `/api` and the built frontend on 127.0.0.1 via systemd; Chromium kiosk starts at login; full sample journey works by touch; existing tests pass; written list of 1024×600 issues |
+| M3.2 | SKH-08 scan backend + UI | — (Mac) | 3 | `POST /api/scans` validates type by file signature and size (415/413/400); nothing written to disk (tested); labelled mock candidates (no confidence) flow into the existing confirmation; upload works on the Mac |
+| M3.3 | SKH-07 camera capture | M3.1, M3.2 | 2 | `POST /api/scans/capture` via `rpicam-still` with timeout; 503 + upload offered where no camera; no image file left behind; capture → confirm works on the Pi |
+| M3.4 | Blocking 1024×600 fixes | M3.1 issue list | 1.25 | No clipped text or unreachable controls on cook, recipe, scan and grocery screens at 1024×600; walkthrough passes at 1024×600 and 1280×720 |
+| M3.5 | Docs, ADRs, journal | M3.1–M3.4 | 0.5 | README feature table accurate; tests and build pass |
+| — | Contingency | | 2 | Pi environment and kiosk issues first. Only if M3.1–M3.4 finish within budget: up to 2 h for the real vision adapter behind an off-by-default flag, with fake-client tests (verify models, SDK, pricing and retention terms from official docs first) |
+
+## Week 4 plan (v3, Mon Nov 30 – Sun Dec 6; 12 h including 1 h contingency)
+Reassess actual Week 3 progress before starting; real AI recognition is completed before Dec 7 only if Week 4 is running ahead.
+
+| # | Milestone | Depends on | Hours | Acceptance criteria |
+|---|---|---|---:|---|
+| M4.1 | Provider registry + seed provider (SKH-10a) | — | 2.5 | All endpoints read recipes through the registry; namespaced IDs with browser-storage migration; creator / publisher / provider attribution, unknown values `null`; existing tests and walkthrough pass |
+| M4.2 | Catalog + "can't check" (SKH-30) | — | 2 | ~30–50 catalog ingredients with aliases; unmapped ingredients never counted as missing; match % over checkable ingredients with counts shown |
+| M4.3 | TheMealDB provider (SKH-10b) | M4.1, M4.2, terms decision | 3 | Capped lookups, 3 s timeout, in-memory cache within terms, measures parsed or unknown with original text, no invented ratings/time/servings, per-source status, off by default on Render, synthetic fixtures |
+| M4.4 | Top 5 / 10 (SKH-29) | M4.2 | 1 | Deterministic order, "showing N of M" with filters, each reason maps to a rule, ratings unused |
+| M4.5 | Minimal skill guidance (SKH-28) | M4.1 | 1.5 | Beginner/Experienced; "before you start"; 6–8 owner-written hub tips beside unchanged creator text; safety notes at both levels; tips contain no amounts/times/temperatures (tested); prep checklist + source link when instructions can't be shown |
+| M4.6 | Offline rehearsal on the Pi + docs | All | 1 | Full journey works with Wi-Fi off |
+| — | Contingency | | 1 | |
+| — | Second-provider research (SKH-31) | — | 0 (unscheduled) | Only if M4.1–M4.6 finish under budget, and never from the contingency hour: Edamam (first) and Spoonacular rows in the provider research matrix; no code. Otherwise recorded as future work |
+
+Scheduled total: 11 h of milestones + 1 h contingency = 12 h.
+
+Week 5 (5 h) is reserved for the Dec 7 presentation and portfolio — no feature work.
+
+## Cut order if behind (v3)
+1. Second-provider research → future work. 2. URL deduplication. 3. Top 10 option (keep top 5 / all). 4. Hub tips reduced to "before you start" + 3 tips. 5. Catalog breadth to ~30. 6. Non-blocking 1024×600 polish. 7. Live TheMealDB — ship the registry with sample recipes only and do **not** claim multi-source works.
+
+Never cut: Pi deployment, the SKH-08 backend and its tests, upload as the camera fallback, the offline fallback, simulation/mock labels, the rehearsal.
 
 ## Week 1 status (recorded Nov 14, 2026)
 | Planned | Target date | Actual status |
 |---|---|---|
 | Lock vision + budget, define P0/P1/P2, initial architecture | Thu Nov 12 | Done (v1). Scope revised to v2 on Nov 14 (ADR-007). |
-| Initialize repository, CLAUDE.md, backend/frontend scaffold, tests | Fri Nov 13 | **Partial.** Scaffold, CLAUDE.md, and 5 backend tests exist (scaffold generated with ChatGPT on Nov 12 per journal). **Git repository not yet initialized**; no GitHub URL. |
+| Initialize repository, CLAUDE.md, backend/frontend scaffold, tests | Fri Nov 13 | **Partial.** Scaffold, CLAUDE.md, and 5 backend tests exist (scaffold generated with ChatGPT on Nov 12 per journal). **Git repository not yet initialized**; no GitHub URL. *(Update Nov 25: the repository was created and published on GitHub during Week 2 — https://github.com/hsheik20/smart-kitchen-hub.)* |
 | Simulated scan → recipe → cooking demo, screenshot, log blockers | Sat Nov 14 | **Partial.** Flow exists; backend tests (5 passed) and frontend build verified Nov 14. Not yet run/screenshotted in a browser by the owner. Inventory and grocery demo screens (SKH-19) not built. |
 | Portfolio link update and submit | Sun Nov 15 11:59 PM | Not started. Needs GitHub URL. Week 6 quiz, reflection PDF, and learning-group minutes are separate class obligations. |
 
@@ -35,7 +69,9 @@ If behind schedule, cut in this order: timers (SKH-18) → low stock (SKH-15) �
 - Camera smoke test before AI integration.
 - User confirmation before matching or saving to inventory.
 - Structured recipe schema (SKH-03) before full recipe view, quantity matching, or deductions.
-- SQLite persistence (SKH-12) before deductions (SKH-14) and low stock (SKH-15).
+- SQLite persistence (SKH-12) before deductions (SKH-14) and low stock (SKH-15). *(Superseded: both were built as stateless browser demos — ADR-017, ADR-025 — and SQLite is deferred past the demo, ADR-030.)*
+- SKH-08 upload validation and the scan models before SKH-07 capture and before any real vision adapter.
+- Provider registry (SKH-10a) and the "can't check" state (SKH-30) before TheMealDB (SKH-10b).
 - Seed recipes and cooking guide working before provider complexity.
 - Dec 6 working demo freeze before the Dec 7 presentation; stretch features only afterward if safe.
 

@@ -2,9 +2,10 @@ from typing import Optional
 
 from fastapi import FastAPI, HTTPException, Query
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
-from .config import cors_origins
+from .config import cors_origins, static_dir
 from .catalog import BY_ID, INGREDIENTS, clean_text, lookup_id
 from .data import RECIPES, RECIPES_BY_ID
 from .deductions import preview_deduction
@@ -197,3 +198,10 @@ def deductions_undo(request: DeductionUndoRequest):
 def quantities_combine(request: QuantityCombineRequest):
     """For each pair, the sum when both amounts are known and units compatible; otherwise why not."""
     return [combine_quantities(p.existing, p.incoming) for p in request.pairs]
+
+
+# ------------------------------------------------- built frontend (Pi kiosk, ADR-031)
+# Mounted last so every /api route above takes precedence. Only when SKH_STATIC_DIR is set.
+_static = static_dir()
+if _static is not None:
+    app.mount("/", StaticFiles(directory=_static, html=True), name="frontend")
