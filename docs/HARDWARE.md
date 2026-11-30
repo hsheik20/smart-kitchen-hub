@@ -17,7 +17,9 @@
 - To check during mounting: the ribbon-cable length and route, the angle and distance for close-ups, and glare from overhead lights. An enclosure that hides the cables is a later goal.
 - Not built yet.
 
-**Not done yet:** real AI ingredient recognition (suggestions are a simulated fixed list), voice hardware, and the enclosure/mount.
+**Real AI scan (Nov 29):** the owner configured the Claude adapter (M4.1 / ADR-037) on the Pi and ran genuine scans through the touchscreen app. Results are in `docs/evaluation/ai-recognition-log.md`. Simulated suggestions remain the default.
+
+**Not done yet:** voice hardware and the enclosure/mount.
 
 ## Status (Nov 22, 2026 — Week 2)
 - **Acquired and set up:** Raspberry Pi 5 running Raspberry Pi OS, a touchscreen display, and an Arducam IMX708 camera module (same IMX708 sensor family as the official Camera Module 3; the official module was the original plan).

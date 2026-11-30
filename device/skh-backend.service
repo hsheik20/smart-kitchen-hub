@@ -14,6 +14,10 @@ WorkingDirectory=%h/smart-kitchen-hub/backend
 Environment=SKH_STATIC_DIR=%h/smart-kitchen-hub/frontend/dist
 # Camera capture for scans via rpicam-still (SKH-07, ADR-036). Remove this line to disable the Take photo button.
 Environment=SKH_CAMERA=rpicam
+# Real AI ingredient recognition (M4.1, ADR-037): off unless this private file exists. It lives outside the
+# repository, is readable only by you (chmod 600) and holds two lines: SKH_VISION=claude and ANTHROPIC_API_KEY=...
+# The leading "-" means the service starts normally (simulated recognition only) when the file is absent.
+EnvironmentFile=-%h/.config/smart-kitchen-hub/ai.env
 ExecStart=%h/smart-kitchen-hub/backend/.venv/bin/uvicorn app.main:app --host 127.0.0.1 --port 8000 --workers 1
 Restart=on-failure
 RestartSec=3

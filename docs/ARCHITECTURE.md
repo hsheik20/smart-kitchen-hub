@@ -25,12 +25,12 @@ Status markers: **[built]** exists in code today, **[sim]** simulated stand-in, 
                                               |
                                     [React touchscreen UI]  (Pi kiosk browser / Mac / phone later)
 ```
-On a Mac (or wherever `SKH_CAMERA` is unset) photo upload replaces capture. Recognition is simulated everywhere until a real vision provider is configured, consented to and tested (ADR-030).
+On a Mac (or wherever `SKH_CAMERA` is unset) photo upload replaces capture. Recognition is simulated by default everywhere. Real recognition (Claude API, ADR-037) runs only on a device configured with `SKH_VISION=claude` and an API key, and only for scans where the user switched to it.
 
 ## Components
 - **Camera adapter** [built Nov 25, ADR-032/036] — `backend/app/camera.py` runs the Pi's `rpicam-still` as a subprocess and reads the JPEG from stdout (no file, no Pi Python packages). Enabled only by `SKH_CAMERA=rpicam`; elsewhere it reports "not configured" and the UI offers upload. *(Supersedes the original plan of a separate Picamera2 uploader in `device/`.)* `device/` now holds the Pi deployment files (ADR-031).
 - **Backend API** [built] — FastAPI. Validates all inputs with Pydantic, orchestrates adapters, owns all business rules (matching, units, deductions).
-- **Scans and vision** [partly built, ADR-035] — `backend/app/scans.py`: `run_scan(image, source, provider)` validates the image by signature and size in memory and asks a `VisionProvider` for labels, mapped to catalog ingredients (unmapped kept). `MockVision` [sim, built] returns a fixed demo list for every photo, with no confidence or quantities. A real external AI provider is [planned] and off by default. Neither writes inventory.
+- **Scans and vision** [partly built, ADR-035] — `backend/app/scans.py`: `run_scan(image, source, provider)` validates the image by signature and size in memory and asks a `VisionProvider` for labels, mapped to catalog ingredients (unmapped kept). `MockVision` [sim, built] returns a fixed demo list for every photo, with no confidence or quantities. `ClaudeVision` [built Nov 29; tested with mocked responses and with real scans on the Pi] in `backend/app/vision_claude.py` sends one image per scan to the Claude Messages API, with a JSON schema for the output (name, visible/uncertain, evidence; no amounts or confidence). It is off by default and opt-in per request (`recognition=claude`); failures are returned as errors, never replaced by simulated results (ADR-037). Neither provider writes inventory.
 - **Recipe providers** [partial] — `RecipeProvider` interface returning canonical `Recipe` objects. `SeedProvider` (original recipes; currently a plain list in `data.py`), `TheMealDBProvider` [planned]. Providers declare instruction-display permission per recipe.
 - **Ingredient catalog & normalizer** [built, small] — `catalog.py`: 10 ingredients with aliases and staple flags; expansion planned (SKH-30).
 - **Unit service** [built] — `units.py`/`quantities.py`: canonical units, same-dimension conversions only (mass, volume; count units match identically).
@@ -89,6 +89,7 @@ Implemented:
 - `POST /api/grocery/transfer` — purchased items → My Kitchen plan + resulting inventory; stateless (Nov 25, ADR-034)
 - `POST /api/scans` — photo as the raw request body; validated in memory; simulated suggestions (Nov 25, ADR-035)
 - `POST /api/scans/capture`, `GET /api/camera` — Pi camera capture through the same scan path; camera status (Nov 25, ADR-036)
+- `?recognition=mock|claude` on both scan endpoints, and `GET /api/scans/recognition` — real AI recognition, opt-in (Nov 29, ADR-037)
 
 (`POST /api/deductions/preview` replaced the planned `POST /api/recipes/{id}/deduction-preview` path.)
 

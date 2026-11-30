@@ -59,7 +59,7 @@ To leave the kiosk, press Alt+F4 (with a keyboard attached), use the taskbar, or
 ## Updating
 Re-run the rsync from the Mac (or `git pull` if the Pi has a clone), then on the Pi:
 ```sh
-backend/.venv/bin/pip install -r backend/requirements.txt   # only if requirements changed
+backend/.venv/bin/pip install -r backend/requirements.txt   # only if requirements changed (Nov 29: adds anthropic)
 backend/.venv/bin/python -m pytest -q
 systemctl --user restart skh-backend
 ```
@@ -83,5 +83,30 @@ Rebuild and copy `frontend/dist` from the Mac (step 2) and reload the kiosk (reb
 
 ## Camera (SKH-07 — ADR-032, ADR-036)
 `skh-backend.service` sets `SKH_CAMERA=rpicam`, which turns on **Take photo** on the Scan screen ("From a photo"). The backend runs `rpicam-still` and reads the JPEG from its stdout, so no image file is written; the photo goes through the same checks and the same **simulated** suggestions as an upload, and isn't kept. Check the camera with `curl http://127.0.0.1:8000/api/camera` (expects `"available": true`). Remove the `SKH_CAMERA` line (then `systemctl --user daemon-reload && systemctl --user restart skh-backend`) to turn the camera off; upload keeps working. Nothing in `backend/` imports Pi-only packages. The OS camera setup from Week 2 (`dtoverlay=imx708,cam0` in `/boot/firmware/config.txt`) is used as is.
+
+## Real AI recognition (M4.1 — ADR-037)
+This is off until you add a private settings file. Without the file, the Scan screen offers simulated suggestions only, exactly as before. With it, the **From a photo** panel shows a **Recognition: Simulated demo / Real AI (Claude)** switch. Each visit starts on Simulated.
+
+**Turn it on.** Type these on the Pi yourself, so the key never passes through anyone else. It stays out of the repository, the browser and the logs.
+```sh
+mkdir -p ~/.config/smart-kitchen-hub
+install -m 600 /dev/null ~/.config/smart-kitchen-hub/ai.env    # empty file, readable only by you
+nano ~/.config/smart-kitchen-hub/ai.env
+```
+Put two lines in the file, then save:
+```
+SKH_VISION=claude
+ANTHROPIC_API_KEY=<your key from the Claude Console>
+```
+Then:
+```sh
+systemctl --user daemon-reload && systemctl --user restart skh-backend
+curl http://127.0.0.1:8000/api/scans/recognition     # expects "available": true (doesn't call the API)
+```
+Optional extra lines: `SKH_VISION_MODEL=` (default `claude-opus-5-5`) and `SKH_VISION_EFFORT=` (default `low`).
+
+**Turn it off:** delete the file, or remove the `SKH_VISION` line, then restart the service. If a key is ever exposed, revoke it in the Claude Console and create a new one. Setting a monthly spend limit in the Console is recommended.
+
+Each real scan sends one photo to Anthropic over the internet. Without internet the app shows "Couldn't reach the AI service", and you can switch back to Simulated. Record test results in [docs/evaluation/ai-recognition-log.md](../docs/evaluation/ai-recognition-log.md).
 
 Official docs: [camera software](https://www.raspberrypi.com/documentation/accessories/camera-software.html) · [configuration](https://www.raspberrypi.com/documentation/computers/configuration.html) · [kiosk tutorial](https://www.raspberrypi.com/tutorials/how-to-use-a-raspberry-pi-in-kiosk-mode/)

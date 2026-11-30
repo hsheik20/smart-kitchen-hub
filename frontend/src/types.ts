@@ -194,12 +194,25 @@ export interface GroceryItem {
 }
 
 // ------------------------------------------------------ image scans (SKH-08, ADR-035)
-/** A suggested ingredient: no confidence, no amount. The user confirms everything. */
+/** A suggested ingredient: no numeric confidence, no amount. The user confirms everything. */
 export interface ScanCandidate {
   label: string
   ingredient_id: string | null
   display_name: string
   in_catalog: boolean
+  /** Real AI only (ADR-037): the model's own "clearly visible" vs "a guess". Null for the simulated mode. */
+  certainty: 'visible' | 'uncertain' | null
+  evidence: string | null
+}
+
+export type Recognition = 'mock' | 'claude'
+
+export interface RecognitionStatus {
+  configured: boolean
+  available: boolean
+  provider: string | null
+  model: string | null
+  message: string
 }
 
 export interface ScanResult {
@@ -208,6 +221,10 @@ export interface ScanResult {
   provider: string
   /** True while recognition is the mock: suggestions do not come from the photo. */
   simulated: boolean
+  /** Real AI only: the model that answered. */
+  model: string | null
+  food_detected: boolean | null
+  conditions_note: string | null
   notice: string | null
   image: { media_type: string; size_bytes: number }
   candidates: ScanCandidate[]

@@ -1,11 +1,12 @@
 import asyncio
 import base64
-from typing import Optional
+from typing import Literal, Optional
 
 from fastapi import Depends, FastAPI, HTTPException, Query, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
+from starlette.concurrency import run_in_threadpool
 
 from .config import cors_origins, static_dir
 from .catalog import BY_ID, INGREDIENTS, clean_text, lookup_id
@@ -15,9 +16,11 @@ from .apply import DeductionInputError, UndoConflictError, apply_deduction, comb
 from .inventory import InventoryInputError
 from .matching import match_recipes
 from .transfer import TransferInputError, plan_transfer
-from .scans import MAX_IMAGE_BYTES, ScanInputError, default_provider, run_scan
+from .scans import MAX_IMAGE_BYTES, ScanInputError, VisionError, VisionProvider, default_provider, run_scan
 from .camera import CameraAdapter, CameraError, camera_from_env
+from .vision_claude import ClaudeVision, recognition_status, vision_from_env
 from .models import (
+    RecognitionStatus,
     DeductionApplyRequest,
     DeductionApplyResponse,
     DeductionPreviewRequest,
@@ -106,7 +109,7 @@ def to_legacy(recipe: Recipe, **extra) -> RecipeResult:
 
 @app.get("/api/health")
 def health():
-    return {"status":"ok", "mode":"seed-demo", "vision_enabled":False}
+    return {"status": "ok", "mode": "seed-demo", "vision_enabled": _REAL_VISION is not None}   # real AI configured (ADR-037)
 
 
 @app.get("/api/recipes", response_model=list[RecipeResult])
@@ -219,11 +222,46 @@ def grocery_transfer(request: GroceryTransferRequest):
         raise HTTPException(status_code=422, detail=str(exc)) from None
 
 
+# Recognition (ADR-035, ADR-037): simulated by default; real AI only when configured AND requested.
+_REAL_VISION = vision_from_env()
+Recognition = Literal["mock", "claude"]
+
+
+def get_real_vision() -> Optional[ClaudeVision]:
+    return _REAL_VISION
+
+
+def choose_provider(recognition: str, real: Optional[ClaudeVision]) -> VisionProvider:
+    if recognition == "mock":
+        return default_provider()
+    status = recognition_status(real)
+    if not status.available or real is None:
+        raise HTTPException(status_code=503, detail=status.message)
+    return real
+
+
+async def scan_bytes(data: bytes, source: str, provider: VisionProvider) -> ScanResult:
+    """Run a scan off the event loop (a real provider makes a network call). Maps provider failures."""
+    try:
+        return await run_in_threadpool(run_scan, data, source, provider)
+    except VisionError as exc:
+        raise HTTPException(status_code=exc.status, detail=exc.message) from None
+
+
+@app.get("/api/scans/recognition", response_model=RecognitionStatus)
+def scan_recognition(real: Optional[ClaudeVision] = Depends(get_real_vision)):
+    """Whether real AI recognition is set up on this device. Never calls the AI service."""
+    return recognition_status(real)
+
+
 @app.post("/api/scans", response_model=ScanResult)
-async def create_scan(request: Request):
+async def create_scan(request: Request, recognition: Recognition = Query("mock"),
+                      real: Optional[ClaudeVision] = Depends(get_real_vision)):
     """Validate an uploaded photo (raw image bytes as the request body) and return ingredient
     suggestions. Processed in memory only; nothing is written to disk or kept (ADR-035).
-    In this milestone the suggestions are simulated (MockVision) and do not depend on the photo."""
+    `recognition=mock` (default) gives simulated suggestions that don't depend on the photo;
+    `recognition=claude` sends the photo to the Claude API when this device is set up for it (ADR-037)."""
+    provider = choose_provider(recognition, real)
     try:
         content_type = request.headers.get("content-type", "").split(";")[0].strip().lower()
         if content_type.startswith("multipart/"):
@@ -236,7 +274,7 @@ async def create_scan(request: Request):
             body += chunk
             if len(body) > MAX_IMAGE_BYTES:   # stop reading early; never buffer an oversized upload
                 raise ScanInputError(413, f"Photo is too large. The limit is {MAX_IMAGE_BYTES // 1_048_576} MB.")
-        return run_scan(bytes(body), "upload", default_provider())
+        return await scan_bytes(bytes(body), "upload", provider)
     except ScanInputError as exc:
         raise HTTPException(status_code=exc.status, detail=str(exc)) from None
 
@@ -259,9 +297,11 @@ async def camera_status(camera: CameraAdapter = Depends(get_camera)):
 
 
 @app.post("/api/scans/capture", response_model=ScanResult)
-async def capture_scan(camera: CameraAdapter = Depends(get_camera)):
+async def capture_scan(camera: CameraAdapter = Depends(get_camera), recognition: Recognition = Query("mock"),
+                       real: Optional[ClaudeVision] = Depends(get_real_vision)):
     """Take a photo with the Pi camera and run it through the same scan path as an upload.
     The JPEG is read from rpicam-still's stdout and kept in memory only (ADR-035/036)."""
+    provider = choose_provider(recognition, real)   # refuse before using the camera if AI isn't set up
     if _capture_lock.locked():   # no await between this check and acquiring: overlapping taps are refused
         raise HTTPException(status_code=409, detail="A photo is already being taken. Wait for it to finish.")
     async with _capture_lock:
@@ -270,7 +310,7 @@ async def capture_scan(camera: CameraAdapter = Depends(get_camera)):
         except CameraError as exc:
             raise HTTPException(status_code=exc.status, detail=exc.message) from None
     try:
-        result = run_scan(data, "camera", default_provider())
+        result = await scan_bytes(data, "camera", provider)
     except ScanInputError:
         raise HTTPException(status_code=502, detail="The camera returned an unusable image. Try again, or choose a photo.") from None
     result.preview_data_url = f"data:{result.image.media_type};base64,{base64.b64encode(data).decode()}"

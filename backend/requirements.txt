@@ -3,3 +3,4 @@ uvicorn[standard]>=0.30,<1
 pydantic>=2.8,<3
 pytest>=8,<10
 httpx>=0.27,<1
+anthropic>=2.14,<3   # real ingredient recognition (ADR-037); used only when SKH_VISION=claude

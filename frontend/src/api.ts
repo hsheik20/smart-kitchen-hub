@@ -1,7 +1,7 @@
 // Thin client for the FastAPI backend. All quantity/matching logic stays server-side.
 import type {
   DeductionApplyResponse, DeductionBatch, DeductionProposal, GroceryTransferResponse, Ingredient, InventoryItem, InventoryRecord,
-  CameraStatus, MatchRequest, MatchResponse, Quantity, QuantityCombineResult, Recipe, ScanResult, StockStatus, UnitInfo,
+  CameraStatus, MatchRequest, Recognition, RecognitionStatus, MatchResponse, Quantity, QuantityCombineResult, Recipe, ScanResult, StockStatus, UnitInfo,
 } from './types'
 
 export class ApiError extends Error {
@@ -67,12 +67,15 @@ export const api = {
     request<DeductionApplyResponse>('/api/deductions/apply', post({ recipe_id, servings_cooked, inventory: items.map(toRecord), include })),
   deductionUndo: (batch: DeductionBatch, items: InventoryItem[]) =>
     request<{ inventory: InventoryRecord[]; restored: string[] }>('/api/deductions/undo', post({ batch, inventory: items.map(toRecord) })),
-  /** Send a photo's bytes for validation and (simulated) suggestions. Nothing is stored server-side (ADR-035). */
-  scan: (photo: Blob) => request<ScanResult>('/api/scans',
+  /** Send a photo's bytes for validation and suggestions: simulated ('mock', default) or real AI ('claude',
+   *  only when the device is set up for it, ADR-037). Nothing is stored server-side (ADR-035). */
+  scan: (photo: Blob, recognition: Recognition = 'mock') => request<ScanResult>(`/api/scans?recognition=${recognition}`,
     { method: 'POST', body: photo, headers: { 'Content-Type': photo.type || 'application/octet-stream' } }),
+  recognitionStatus: () => request<RecognitionStatus>('/api/scans/recognition'),
   cameraStatus: () => request<CameraStatus>('/api/camera'),
-  /** Take a photo with the Pi camera; same validation and (simulated) suggestions as an upload (ADR-036). */
-  capture: () => request<ScanResult>('/api/scans/capture', { method: 'POST' }),
+  /** Take a photo with the Pi camera; same validation and suggestions as an upload (ADR-036). */
+  capture: (recognition: Recognition = 'mock') =>
+    request<ScanResult>(`/api/scans/capture?recognition=${recognition}`, { method: 'POST' }),
   /** Proposed result of moving purchased items into My Kitchen; stores nothing (ADR-034). */
   groceryTransfer: (items: InventoryItem[], transfer: {
     grocery_id: string; ingredient_id: string | null; display_name: string; quantity: Quantity; already_transferred: boolean

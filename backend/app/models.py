@@ -417,12 +417,15 @@ class GroceryTransferResponse(BaseModel):
 
 # ----------------------------------------------------------- image scans (SKH-08, ADR-035)
 class ScanCandidate(BaseModel):
-    """A suggested ingredient. No confidence and no quantity: the user confirms and enters amounts."""
+    """A suggested ingredient. No numeric confidence and no quantity: the user confirms and enters amounts."""
 
     label: str                       # as returned by the provider
     ingredient_id: Optional[str]     # None when the label is not in the catalog
     display_name: str                # catalog name when mapped, otherwise the label
     in_catalog: bool
+    # Real providers only (ADR-037): the model's own "clearly visible" vs "a guess", and what it saw.
+    certainty: Optional[Literal["visible", "uncertain"]] = None
+    evidence: Optional[str] = None
 
 
 class ScanImageInfo(BaseModel):
@@ -437,12 +440,25 @@ class ScanResult(BaseModel):
     source: Literal["upload", "camera"]
     provider: str
     simulated: bool                  # True for MockVision: suggestions do not come from the image
+    model: Optional[str] = None      # real providers: the model that answered
+    food_detected: Optional[bool] = None
+    conditions_note: Optional[str] = None   # real providers: photo problems that limited recognition
     notice: Optional[str] = None
     image: ScanImageInfo
     candidates: list[ScanCandidate]
     # Camera captures only: the photo as a data: URL so the screen can show what was taken.
     # Sent once to the local kiosk browser; never stored (uploads already have their own preview).
     preview_data_url: Optional[str] = None
+
+
+class RecognitionStatus(BaseModel):
+    """Whether real AI recognition can be used on this device (ADR-037). The simulated mode is always available."""
+
+    configured: bool                 # SKH_VISION=claude is set
+    available: bool                  # configured and an API key is present (not checked against the API)
+    provider: Optional[str] = None
+    model: Optional[str] = None
+    message: str
 
 
 class CameraStatus(BaseModel):

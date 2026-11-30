@@ -230,6 +230,14 @@ input[type="checkbox"] { width: 26px; height: 26px; accent-color: var(--olive); 
 .camera-note { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
 .camera-note .btn { min-height: 44px; }
 .sim-results { display: flex; flex-direction: column; gap: 4px; padding: 10px 14px; border-radius: 12px; background: var(--demo-soft); color: var(--demo); }
+/* Real AI results (ADR-037): every returned item, seen vs unsure, with what the model saw */
+.ai-results { display: flex; flex-direction: column; gap: 6px; padding: 10px 14px; border-radius: 12px; background: var(--sage-soft); color: var(--ink-2); width: 100%; }
+.ai-results > strong { color: var(--sage-ink); overflow-wrap: anywhere; }
+.ai-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.ai-list li { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 6px 0; border-top: 1px solid var(--line); }
+.ai-item { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; min-width: 0; }
+.ai-item small { flex-basis: 100%; color: var(--ink-2); overflow-wrap: anywhere; }
+.ai-list .btn { min-height: 44px; flex: none; }
 .typed-add { display: flex; align-items: center; gap: 10px; }
 .typed-add label { font-weight: 650; white-space: nowrap; }
 .scan-selected { display: flex; flex-direction: column; gap: 12px; }

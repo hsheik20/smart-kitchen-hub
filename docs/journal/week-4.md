@@ -1,0 +1,18 @@
+# Week 4 learning log — November 30 – December 6, 2026
+
+## Development log
+A dated record of verified work only; nothing unperformed is claimed. Hours are tracked separately in the course labor log. Plan: [ROADMAP](../ROADMAP.md) (Week 4 re-planned on Nov 29).
+
+| Date | Work completed | AI assistance | Verification / blockers |
+|---|---|---|---|
+| Nov 29 (started a day early) | **M4.1 real AI ingredient recognition** (owner request; the professor asked for an evaluation of real scans). Provider chosen: the Claude API (vision, schema-enforced JSON output, official Python SDK, typed errors, documented retention); pricing, image limits and the retention policy were checked on Anthropic's docs that day. Added `ClaudeVision` (`backend/app/vision_claude.py`, ADR-037):<ul><li>one image per scan; items marked *visible* or *uncertain*, with evidence;</li><li>no quantities or numeric confidence;</li><li>invalid or refused answers rejected, not repaired;</li><li>plain errors for timeout, no connection, rejected key and rate limits.</li></ul>Simulated recognition remains the default. Real AI is used only when the device has `SKH_VISION=claude` plus a key, and the user switches **Recognition → Real AI (Claude)**; a notice says the photo goes to Anthropic. Unsure items are listed for the user to add, not added automatically. Pi service reads the key from an optional private file (`~/.config/smart-kitchen-hub/ai.env`). Evaluation log template added: `docs/evaluation/ai-recognition-log.md`. | Claude Code: provider research, implementation, tests, docs, deploy | Backend 217 passed (34 new, all with mocked API responses: success, uncertain-only, non-food, invalid answers, refusal, truncation, timeout, no connection, rejected key, rate limit, server error, no-disk, key never in responses). Frontend build passed; walkthrough 36/36; AI-mode screen checked at 1024×564 against a local stand-in answer (layout only, not recognition). Deployed to the Pi: SDK installed, 217 passed on the Pi, service active on 127.0.0.1, camera ready, real AI reported "not set up" (no key yet), kiosk reopened. At that point no real API call had been made. |
+| Nov 29 (later) | **M4.1 configured and tested on the Pi.**<ul><li>The owner created an Anthropic API key and set it up in the private device file (not in the repo).</li><li>The owner ran genuine Real AI (Claude) scans on the touchscreen: a Kirkland purified water bottle, an orange, and an orange with a banana.</li><li>Results recorded in the evaluation log.</li></ul>Simulated recognition remains the default and is still available. | Claude Code: evaluation log and doc updates, verification, commit | <ul><li>Pi: the key file has owner-only permissions (`600`); its contents were not read.</li><li>`GET /api/scans/recognition` reports configured and available, `claude-opus-5-5`.</li><li>Owner-reported results:<ul><li>water bottle → "purified water", correct despite some blur; shown as "not in catalog".</li><li>orange → correct despite motion blur, glare and close-up framing.</li><li>orange + banana → tested, output not recorded, no accuracy claimed.</li></ul></li><li>The service log isn't kept on the Pi (no persistent journal), so the scans couldn't be cross-checked there.</li></ul> |
+
+## Evaluation
+Physical test results are in [docs/evaluation/ai-recognition-log.md](../evaluation/ai-recognition-log.md).
+
+First round (Nov 29), owner-reported:
+- 2 single-item scans were correct (water bottle, orange), both despite blur or glare.
+- 1 mixed scan (orange and banana) was not recorded, so no accuracy is claimed for it.
+
+Still to test: a mixed set of items with its result recorded, dim light, and a photo with no food.

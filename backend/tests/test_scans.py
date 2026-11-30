@@ -91,8 +91,11 @@ def test_upload_returns_labelled_simulated_suggestions():
 def test_no_confidence_quantity_or_image_bytes_in_response():
     body = post(JPEG).json()
     for c in body["candidates"]:
-        assert set(c) == {"label", "ingredient_id", "display_name", "in_catalog"}
-    assert set(body) == {"scan_id", "source", "provider", "simulated", "notice", "image", "candidates", "preview_data_url"}
+        assert set(c) == {"label", "ingredient_id", "display_name", "in_catalog", "certainty", "evidence"}
+        assert c["certainty"] is None and c["evidence"] is None   # the mock never claims it saw anything
+    assert set(body) == {"scan_id", "source", "provider", "simulated", "model", "food_detected", "conditions_note",
+                         "notice", "image", "candidates", "preview_data_url"}
+    assert body["model"] is None and body["food_detected"] is None
     assert body["preview_data_url"] is None   # uploads are previewed locally; the server never echoes them
 
 
@@ -114,7 +117,7 @@ def test_same_path_serves_camera_source_and_real_providers():
         def suggest(self, image, media_type):
             return ["onion"]
     res = run_scan(JPEG, "camera", FakeReal())
-    assert res.source == "camera" and res.simulated is False and res.notice is None
+    assert res.source == "camera" and res.simulated is False and "can be wrong" in res.notice
     assert [c.ingredient_id for c in res.candidates] == ["onion"]
     with pytest.raises(ScanInputError):
         run_scan(b"nope" * 30, "camera", MockVision())   # camera images get the same validation

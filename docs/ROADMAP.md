@@ -29,7 +29,8 @@ Reassess actual Week 3 progress before starting; real AI recognition is complete
 
 | # | Milestone | Depends on | Hours | Acceptance criteria |
 |---|---|---|---:|---|
-| M4.1 | Provider registry + seed provider (SKH-10a) | — | 2.5 | All endpoints read recipes through the registry; namespaced IDs with browser-storage migration; creator / publisher / provider attribution, unknown values `null`; existing tests and walkthrough pass |
+| M4.1 (added Nov 29) | **Real AI ingredient recognition (SKH-08 real adapter)** | API key (owner) | — | Claude adapter behind an off-by-default setting and a per-scan switch; seen vs unsure, no quantities/confidence; mocked-response tests incl. non-food, invalid answers and failures; one genuine scan through the touchscreen; evaluation log of correct / missed / false items (`docs/evaluation/ai-recognition-log.md`). **Status Nov 29: done.** Implemented and tested with mocked responses. Configured on the Pi with the owner's key. Genuine touchscreen scans were successful (water bottle and orange identified correctly; orange + banana tested, result not recorded). Further evaluation rows to add: mixed items, dim light, no food |
+| M4.1a | Provider registry + seed provider (SKH-10a) | — | 2.5 | All endpoints read recipes through the registry; namespaced IDs with browser-storage migration; creator / publisher / provider attribution, unknown values `null`; existing tests and walkthrough pass |
 | M4.2 | Catalog + "can't check" (SKH-30) | — | 2 | ~30–50 catalog ingredients with aliases; unmapped ingredients never counted as missing; match % over checkable ingredients with counts shown |
 | M4.3 | TheMealDB provider (SKH-10b) | M4.1, M4.2, terms decision | 3 | Capped lookups, 3 s timeout, in-memory cache within terms, measures parsed or unknown with original text, no invented ratings/time/servings, per-source status, off by default on Render, synthetic fixtures |
 | M4.4 | Top 5 / 10 (SKH-29) | M4.2 | 1 | Deterministic order, "showing N of M" with filters, each reason maps to a rule, ratings unused |
@@ -38,7 +39,7 @@ Reassess actual Week 3 progress before starting; real AI recognition is complete
 | — | Contingency | | 1 | |
 | — | Second-provider research (SKH-31) | — | 0 (unscheduled) | Only if M4.1–M4.6 finish under budget, and never from the contingency hour: Edamam (first) and Spoonacular rows in the provider research matrix; no code. Otherwise recorded as future work |
 
-Scheduled total: 11 h of milestones + 1 h contingency = 12 h.
+Scheduled total (before Nov 29): 11 h of milestones + 1 h contingency = 12 h. **Nov 29 change:** at the owner's request (the professor asked for an evaluation of real scans), real AI recognition was added as the first Week 4 milestone. The provider registry, formerly M4.1, is now M4.1a, and the rest keep their numbers. The owner is to re-assess what fits in the remaining hours. Real recognition needs internet, so the M4.6 offline rehearsal uses the labelled simulated mode.
 
 Week 5 (5 h) is reserved for the Dec 7 presentation and portfolio — no feature work.
 

@@ -9,7 +9,12 @@ The Scan screen can:
 - **upload a photo**, or
 - let you pick ingredients by hand.
 
-**Ingredient recognition is still simulated:** photo suggestions are a fixed demo list, the same for every photo, and are clearly labelled. The user corrects them, enters amounts and saves.
+**Ingredient recognition is simulated by default:** photo suggestions are a fixed demo list, the same for every photo, and are clearly labelled. The user corrects them, enters amounts and saves.
+
+**Real AI recognition (Week 4, M4.1), implemented and tested on the Pi:**
+- An optional **Real AI (Claude)** mode sends the photo to Anthropic's Claude API and lists the food it sees, marked *seen* or *unsure*.
+- It appears only on a device set up with an API key, and each scan starts in simulated mode.
+- Automated tests use mocked API responses. On Nov 29, genuine scans on the Pi touchscreen correctly identified a water bottle and an orange. That's a small first round; see [docs/evaluation/ai-recognition-log.md](docs/evaluation/ai-recognition-log.md).
 
 Also working:
 - recipe matching, the full recipe view and guided cooking;
@@ -19,7 +24,6 @@ Also working:
 Inventory and groceries are **demo data stored only in the browser** (localStorage), and recipes are original sample data.
 
 **Planned, not built:**
-- real AI ingredient recognition;
 - external recipe providers (TheMealDB first, Week 4);
 - the "Hey Kitchen" voice assistant (backlog only);
 - server-side persistence (SQLite, deferred past the Dec 7 demo).
@@ -54,7 +58,8 @@ Priorities: **P0** end-to-end scan → confirm → match → full recipe view �
 | Scanning | Pick ingredients by hand | Implemented | Scan → "Pick from list": tap catalog items (`GET /api/ingredients`), type free text, or load a fixed "sample suggestions" list (labelled as not recognition) |
 | Scanning | Photo upload | Implemented | Scan → "From a photo" → Choose photo: preview on screen; `POST /api/scans` checks the real file type (JPEG/PNG/WebP) and size (≤10 MB) in memory; nothing is stored (ADR-035) |
 | Scanning | Pi camera capture | Implemented (on the Pi) | Scan → "From a photo" → **Take photo**: `rpicam-still` capture (~2 s, 1536×864) read from stdout, no file written; one capture at a time; clear errors if the camera is missing, busy or slow; hidden where no camera is configured (ADR-036). Owner-verified: readable close-up of a product label, minor glare |
-| Scanning | Ingredient recognition | **Simulated** | `MockVision` returns the same 4 suggestions for every photo (one not in the catalog), with no confidence or amounts; labelled "SIMULATED RESULTS — not detected from your photo" and "demo suggestion". Real AI recognition is **planned** (off by default until configured, consented to and tested) |
+| Scanning | Ingredient recognition (default) | **Simulated** | `MockVision` returns the same 4 suggestions for every photo (one not in the catalog), with no confidence or amounts; labelled "SIMULATED RESULTS — not detected from your photo" and "demo suggestion" |
+| Scanning | Real AI recognition (Claude API) | **Implemented; tested on the Pi with real scans (small first round)** | Only on a device with `SKH_VISION=claude` and an API key, and only after switching **Recognition → Real AI (Claude)** (a notice says the photo is sent to Anthropic). Items are marked *seen* or *unsure*; unsure items are added only if tapped; no amounts or confidence scores; unmapped names kept as "not in catalog"; errors are shown, never replaced by simulated results (ADR-037). Automated tests use mocked responses; real scans are recorded in `docs/evaluation/ai-recognition-log.md` |
 | Scanning | Correct, verify + quantity entry | Implemented (UI) | Remove wrong suggestions, add missing items by typing; per item exact / estimate / unknown, amount + unit; unknown is saved as `null`, never 0; explicit "Save to My Kitchen" |
 | Discovery | Curated demo recipes | Implemented (sample data) | 4 **original sample recipes** in `backend/app/data.py` with structured quantities, notes, substitutions, safety cautions, provenance; quantities are illustrative, not kitchen-tested; labelled "Sample recipe" in the UI |
 | Discovery | Quantity-aware matching | Implemented | UI calls `POST /api/recipes/match` with the demo inventory: match %, missing, not enough, not checked, assumed staples, ranking reasons |
@@ -78,7 +83,7 @@ Priorities: **P0** end-to-end scan → confirm → match → full recipe view �
 
 ## Architecture
 - `frontend/` — React + TypeScript + Vite, no extra runtime dependencies. `src/screens/` (Home, Scan, Kitchen, Recipes, Recipe, Cook), `src/components/` (nav rail, device frame, quantity editor, UI primitives, icons), `src/api.ts`, `src/types.ts`, `src/state.tsx` + `src/storage.ts` (versioned localStorage), `src/router.ts` (hash routes), `src/styles.css`
-- `backend/` — FastAPI + Pydantic. `app/models.py` (schemas), `app/units.py` + `app/quantities.py` (units, conversion, comparison), `app/catalog.py` (ingredient catalog), `app/data.py` (sample recipes), `app/matching.py`, `app/deductions.py` + `app/apply.py` (deductions, undo), `app/transfer.py` (grocery → My Kitchen), `app/scans.py` (image validation + simulated suggestions), `app/camera.py` (Pi camera via `rpicam-still`), `app/config.py`, `app/main.py` (routes)
+- `backend/` — FastAPI + Pydantic. `app/models.py` (schemas), `app/units.py` + `app/quantities.py` (units, conversion, comparison), `app/catalog.py` (ingredient catalog), `app/data.py` (sample recipes), `app/matching.py`, `app/deductions.py` + `app/apply.py` (deductions, undo), `app/transfer.py` (grocery → My Kitchen), `app/scans.py` (image validation + simulated suggestions), `app/vision_claude.py` (real recognition via the Claude API, off by default), `app/camera.py` (Pi camera via `rpicam-still`), `app/config.py`, `app/main.py` (routes)
 - `device/` — Raspberry Pi deployment: systemd service (with `SKH_CAMERA=rpicam`), app launcher and setup steps, including the touch and on-screen-keyboard settings ([device/README.md](device/README.md)). No Pi-only Python packages are used by the backend or its tests
 - `docs/` — scope, architecture, data models, decisions, roadmap, backlog, hardware, journal, portfolio copy
 
@@ -197,8 +202,9 @@ Implemented:
 - `POST /api/deductions/undo` — body `{batch, inventory}`; restores the batch's before-snapshots, or **409** if any affected item changed since
 - `POST /api/quantities/combine` — body `{pairs: [{existing, incoming}]}`; sums only when both amounts are known and units compatible, otherwise says why not
 - `POST /api/grocery/transfer` — body `{inventory, items: [{grocery_id, ingredient_id, display_name, quantity, already_transferred}], choices}`; per item new / added / restock / conflict / already_transferred plus the resulting inventory; stores nothing
-- `POST /api/scans` — the photo as the raw request body (`Content-Type: image/jpeg|png|webp`); 400 empty/truncated, 413 over 10 MB, 415 not JPEG/PNG/WebP (checked by file signature); returns **simulated** suggestions (`simulated: true`, no confidence or amounts); nothing stored
-- `POST /api/scans/capture` — Pi camera capture through the same path, plus a `preview_data_url`; 503 no camera, 504 timeout, 409 busy or already capturing, 502 capture failed
+- `POST /api/scans?recognition=mock|claude` — the photo as the raw request body (`Content-Type: image/jpeg|png|webp`); 400 empty/truncated, 413 over 10 MB, 415 not JPEG/PNG/WebP (checked by file signature). Default `mock`: **simulated** suggestions (`simulated: true`). `claude` (ADR-037): real recognition when the device is set up for it, else 503; items carry `certainty` (`visible`/`uncertain`) and `evidence`, never amounts or confidence; AI failures 502/503/504 with a plain message. Nothing stored
+- `POST /api/scans/capture?recognition=mock|claude` — Pi camera capture through the same path, plus a `preview_data_url`; 503 no camera, 504 timeout, 409 busy or already capturing, 502 capture failed
+- `GET /api/scans/recognition` — whether real AI recognition is set up on this device (`{configured, available, provider, model, message}`); never calls the AI service
 - `GET /api/camera` — `{configured, available, busy, message}`; never captures
 
 The two original GET recipe endpoints keep their v0.1 flat shape for compatibility (ADR-016); the new UI no longer uses them. Interactive docs: `http://127.0.0.1:8000/docs`.
@@ -214,7 +220,7 @@ Planned endpoints (server-side inventory, grocery and scan sessions with SQLite,
 - Moving a purchased item whose units can't be combined with the kitchen amount asks the user to keep one amount or the other; the two are never added.
 - Sample recipe quantities have known inconsistencies flagged for owner review (see `docs/BACKLOG.md`, SKH-03).
 - Low-stock "can't compare" messages show raw unit codes (e.g. "clove", "g").
-- Ingredient recognition is simulated: photo suggestions don't depend on the photo. Real AI recognition is planned (SKH-08 real adapter).
+- Simulated recognition (the default) doesn't depend on the photo. Real AI recognition (ADR-037) is implemented but has only been tested with mocked responses; it needs internet and the owner's API key, and it costs money per scan.
 - On the Pi, the Raspberry Pi taskbar stays visible above the app (needed so the on-screen keyboard can appear; ADR-033). The photo file picker is the system dialog, whose rows are smaller than the app's.
 - Camera photos in dim light come out dark, and close-ups can show glare; the camera mount (planned above the screen) isn't built yet.
 - Deduction review → Undo has been verified by the automated walkthrough but not yet by hand on the touchscreen.
@@ -233,6 +239,7 @@ Original plan: Raspberry Pi 5 2GB or 4GB, official Camera Module 3, official 7-i
 ## Privacy, safety, rights
 - No secrets in git; provider keys stay server-side in environment variables.
 - Photos (upload or camera) are validated by type and size and processed in memory only: never written to disk, logged or kept, and never stored in the browser. A camera photo is sent once to the local kiosk browser for the on-screen preview.
+- In **Real AI** mode only, the photo is sent once to Anthropic's Claude API, and the screen says so before you take it. Anthropic's published policy (checked Nov 29, 2026): prompts and outputs aren't retained by default for the model used, and aren't used for training without permission. Content flagged by their safety systems may be kept for up to 2 years. Uploads are downsized in the browser first, which also removes location metadata. The API key stays in a private file on the Pi, never in git or the browser (ADR-037).
 - AI recognition can be wrong — users always confirm before anything is saved or matched.
 - Quantities are never invented; unknown stays unknown, and inventory is only changed after user confirmation.
 - Recipe licensing and attribution are checked before storing or displaying full instructions; ratings appear only when a provider supplies them.

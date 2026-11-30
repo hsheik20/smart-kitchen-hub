@@ -163,6 +163,8 @@ class RecipeMatch(BaseModel):
 Presence-based `match_pct` remains the primary ranking signal; quantity checks are shown to the user and may become a filter later.
 
 ## 4. Scanning
+**Implemented (Nov 25 / Nov 29, ADR-035, ADR-037):** scans are stateless, and the models are `ScanCandidate` / `ScanResult` / `RecognitionStatus` in `backend/app/models.py`. `ScanCandidate` = `label`, `ingredient_id | None`, `display_name`, `in_catalog`, plus `certainty: "visible" | "uncertain" | None` and `evidence: str | None`, which only real AI fills. **There is no numeric `confidence` field:** the proposal below is superseded on that point, and the model's own categorical "seen vs. guess" is used instead. `ScanResult` adds `provider`, `simulated`, `model` (the model that answered), `food_detected` and `conditions_note`. `ScanSession` below is still only a proposal (it needs SQLite).
+
 ```python
 class ScanSource(str, Enum):
     SIMULATED = "simulated"   # manual selection, labelled in UI
