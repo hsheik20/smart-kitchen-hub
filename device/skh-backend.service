@@ -12,6 +12,8 @@ Description=Smart Kitchen Hub (API + built frontend, localhost only)
 [Service]
 WorkingDirectory=%h/smart-kitchen-hub/backend
 Environment=SKH_STATIC_DIR=%h/smart-kitchen-hub/frontend/dist
+# Camera capture for scans via rpicam-still (SKH-07, ADR-036). Remove this line to disable the Take photo button.
+Environment=SKH_CAMERA=rpicam
 ExecStart=%h/smart-kitchen-hub/backend/.venv/bin/uvicorn app.main:app --host 127.0.0.1 --port 8000 --workers 1
 Restart=on-failure
 RestartSec=3

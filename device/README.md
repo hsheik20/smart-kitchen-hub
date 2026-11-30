@@ -1,22 +1,23 @@
 # Raspberry Pi deployment
 
-Hardware (Nov 25, owner-reported): Raspberry Pi 5 (2 GB), Eyoyo 7-inch 1024×600 touchscreen, Arducam IMX708 camera. The camera captures JPEG images on the Pi. **Status: the steps below have been rehearsed on a Mac (same single-process setup, full browser walkthrough passing) but not yet run on the Pi.** Record what actually happens on the device in `docs/journal/week-3.md`.
+Hardware: Raspberry Pi 5 (2 GB) on Raspberry Pi OS Trixie (Debian 13, labwc desktop, Python 3.13.5), Eyoyo 7-inch 1024×600 touchscreen (HDMI video, USB touch), Arducam IMX708 camera.
+
+**Status (Nov 29, 2026): running on the Pi since Nov 25.** The steps below were carried out on the device (results in `docs/journal/week-3.md`). The app starts at login as a maximized window, works by touch with swipe scrolling and the on-screen keyboard, and survived reboots on Nov 25 and Nov 29. The camera's **Take photo** works; ingredient recognition is still **simulated**.
 
 ## How it runs (ADR-031)
 ```
 systemd user service → uvicorn (1 worker, 127.0.0.1:8000)
                          ├─ /api/*  FastAPI
                          └─ /*      built frontend (SKH_STATIC_DIR=frontend/dist)
-labwc autostart → device/kiosk.sh → Chromium --kiosk http://127.0.0.1:8000/?mode=kiosk
+labwc autostart → device/kiosk.sh → Chromium --app=http://127.0.0.1:8000/?mode=kiosk (maximized, ADR-033)
 ```
 Nothing listens beyond localhost. Demo data (My Kitchen, groceries) is stored in the kiosk browser's local storage and persists across reboots on this Pi; it is still labelled as browser demo data.
 
 ## One-time setup on the Pi
-Assumes the repository is cloned to `~/smart-kitchen-hub`. Check your OS release first: `cat /etc/os-release` (current Raspberry Pi docs describe Trixie; earlier images are Bookworm — both use the labwc desktop).
+The code lives in `~/smart-kitchen-hub`. Check your OS release first: `cat /etc/os-release` (this Pi runs Trixie; earlier images are Bookworm — both use the labwc desktop).
 
-1. **Code and backend**
+1. **Code and backend** — copy the code from the Mac with rsync (how this Pi was set up), excluding `.git/`, `.venv/`, `node_modules/`, caches, `.env*`, logs, databases, `uploads/` and `.claude/`; or, once the code is on GitHub, `cd ~ && git clone https://github.com/hsheik20/smart-kitchen-hub.git`. Then:
    ```sh
-   cd ~ && git clone https://github.com/hsheik20/smart-kitchen-hub.git
    cd ~/smart-kitchen-hub/backend
    python3 -m venv .venv
    .venv/bin/pip install -r requirements.txt
@@ -34,7 +35,7 @@ Assumes the repository is cloned to `~/smart-kitchen-hub`. Check your OS release
    cp ~/smart-kitchen-hub/device/skh-backend.service ~/.config/systemd/user/
    systemctl --user daemon-reload
    systemctl --user enable --now skh-backend
-   sudo loginctl enable-linger "$USER"     # start the service at boot
+   # optional: sudo loginctl enable-linger "$USER" — not needed when desktop auto-login is on (step 5), as on this Pi
    curl http://127.0.0.1:8000/api/health   # → {"status":"ok",...}
    ```
 4. **Kiosk at login** — add this line to `~/.config/labwc/autostart` (create the file if needed):
@@ -42,33 +43,45 @@ Assumes the repository is cloned to `~/smart-kitchen-hub`. Check your OS release
    ~/smart-kitchen-hub/device/kiosk.sh &
    ```
 5. **Desktop settings** (from the Raspberry Pi configuration docs): turn on desktop auto-login (`sudo raspi-config` → System Options → Auto Login, or Control Centre → System) and turn off screen blanking (`sudo raspi-config` → Display Options → Screen Blanking, or Control Centre → Display). Reboot.
+6. **Touch scrolling and on-screen keyboard** (found on the device, Nov 25; ADR-033). Back up `~/.config/labwc/rc.xml` first.
+   - Raspberry Pi OS's `autotouch` helper writes a `<touch … mouseEmulation="yes"/>` line to that file. With emulation on, a finger swipe arrives as a mouse drag (no scrolling) and squeekboard never opens. Change it to `mouseEmulation="no"`, keeping the attribute: if it's missing, `autotouch` adds the line back.
+   - Add a window rule inside `<openbox_config>` so the app window has no title bar:
+     ```xml
+     <windowRules>
+       <windowRule identifier="chrom*" serverDecoration="no"/>
+     </windowRules>
+     ```
+   - Turn on the on-screen keyboard: `sudo raspi-config nonint do_squeekboard S2` (Autodetect), or Control Centre → Display → On-screen keyboard.
+   - Why not `--kiosk`: labwc hides the keyboard's layer while any window is full screen, so the keyboard would open behind Chromium. `kiosk.sh` therefore opens a maximized app window; the Raspberry Pi taskbar stays visible (app area 1024×564), and its keyboard button can open squeekboard by hand.
 
-To leave the kiosk, press Alt+F4 (with a keyboard attached) or sign in over SSH and run `pkill chromium`.
+To leave the kiosk, press Alt+F4 (with a keyboard attached), use the taskbar, or sign in over SSH and run `pkill chromium`.
 
 ## Updating
+Re-run the rsync from the Mac (or `git pull` if the Pi has a clone), then on the Pi:
 ```sh
-cd ~/smart-kitchen-hub && git pull
-backend/.venv/bin/pip install -r backend/requirements.txt
+backend/.venv/bin/pip install -r backend/requirements.txt   # only if requirements changed
+backend/.venv/bin/python -m pytest -q
 systemctl --user restart skh-backend
 ```
-Then rebuild and copy `frontend/dist` from the Mac (step 2) and reload the kiosk (reboot, or `pkill chromium` then run `~/smart-kitchen-hub/device/kiosk.sh &`).
+Rebuild and copy `frontend/dist` from the Mac (step 2) and reload the kiosk (reboot, or `pkill chromium` then run `~/smart-kitchen-hub/device/kiosk.sh &`). If `device/skh-backend.service` changed, copy it to `~/.config/systemd/user/` and run `systemctl --user daemon-reload` first.
 
-## Checklist for the first run on the Pi (M3.1 evidence)
-- [ ] `cat /etc/os-release` and `python3 --version` recorded
-- [ ] Backend tests pass on the Pi; `systemctl --user status skh-backend` is active; health returns ok
-- [ ] After reboot, the kiosk opens on its own with no keyboard
-- [ ] Touch works across the whole screen (taps land where touched); note if a mouse cursor is visible
-- [ ] Full journey by touch: Home → simulated scan → My Kitchen → Find recipes → recipe → guided cooking → review deduction → undo → grocery list
-- [ ] Memory with the kiosk open: `free -h`
-- [ ] **1024×600 issue list:** for every screen, note clipped text, controls you can't reach, or things too small to tap
-- [ ] Photo or short video of the running device
+## Checklist for the first run on the Pi (M3.1 evidence, status Nov 29)
+- [x] OS release and Python recorded: Raspberry Pi OS Trixie (Debian 13), Python 3.13.5
+- [x] Backend tests pass on the Pi (183 on Nov 29); `systemctl --user status skh-backend` is active; health returns ok
+- [x] After reboot, the kiosk opens on its own with no keyboard (owner, Nov 25; reboots on Nov 25 and Nov 29)
+- [x] Touch works across the whole screen; finger swipes scroll every screen, including over the recipe cards and grocery lists (owner retest, Nov 25)
+- [x] Tapping a quantity field opens the on-screen keyboard, and the field and Save stay visible above it (owner retest, Nov 25)
+- [ ] Full journey by touch: scan, My Kitchen, recipes, guided cooking and grocery confirmed by the owner; **review deduction → Undo not yet confirmed by touch** (covered by the automated walkthrough)
+- [x] Memory with the kiosk open: about 0.8 GiB used, 1.2 GiB available (`free -h`, Nov 25)
+- [x] 1024×600 issue list: UI-01 (swipe scrolling) and UI-02 (on-screen keyboard) found and fixed; see the Week 3 journal
+- [ ] Photo or short video of the running device (owner to add)
 
 ## Troubleshooting
-- Kiosk shows a connection error: `journalctl --user -u skh-backend -n 50`; check `frontend/dist/index.html` exists (the service refuses to start without it when `SKH_STATIC_DIR` is set).
+- Kiosk shows a connection error: `systemctl --user status skh-backend -n 50` (on this Pi `journalctl --user` finds no journal files); check `frontend/dist/index.html` exists (the service refuses to start without it when `SKH_STATIC_DIR` is set).
 - Chromium not found: the script tries `chromium`, then `chromium-browser`.
 - The extra Chromium switches in `kiosk.sh` (`--disable-pinch`, `--overscroll-history-navigation=0`, `--password-store=basic`) are not from Raspberry Pi docs; remove them if they cause problems.
 
-## Camera (SKH-07, planned — ADR-032)
-Camera capture is being built next: the backend will run `rpicam-still` to capture a photo into memory and pass it through the `POST /api/scans` validation. Nothing in `backend/` imports Pi-only packages; on a Mac the camera endpoint reports "not available" and photo upload is offered instead. Until then, scanning in the app remains simulated.
+## Camera (SKH-07 — ADR-032, ADR-036)
+`skh-backend.service` sets `SKH_CAMERA=rpicam`, which turns on **Take photo** on the Scan screen ("From a photo"). The backend runs `rpicam-still` and reads the JPEG from its stdout, so no image file is written; the photo goes through the same checks and the same **simulated** suggestions as an upload, and isn't kept. Check the camera with `curl http://127.0.0.1:8000/api/camera` (expects `"available": true`). Remove the `SKH_CAMERA` line (then `systemctl --user daemon-reload && systemctl --user restart skh-backend`) to turn the camera off; upload keeps working. Nothing in `backend/` imports Pi-only packages. The OS camera setup from Week 2 (`dtoverlay=imx708,cam0` in `/boot/firmware/config.txt`) is used as is.
 
 Official docs: [camera software](https://www.raspberrypi.com/documentation/accessories/camera-software.html) · [configuration](https://www.raspberrypi.com/documentation/computers/configuration.html) · [kiosk tutorial](https://www.raspberrypi.com/tutorials/how-to-use-a-raspberry-pi-in-kiosk-mode/)

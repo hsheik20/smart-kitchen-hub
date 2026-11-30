@@ -2,11 +2,40 @@
 
 **Project:** A Raspberry Pi–powered cooking assistant that combines camera-based ingredient recognition, recipe discovery, guided cooking, kitchen inventory, and grocery planning.
 
-**Current state (Nov 22, 2026):** The React/TypeScript + FastAPI software prototype has a touchscreen-first interface with simulated ingredient scanning, kitchen inventory management, recipe discovery, guided cooking, inventory deductions with undo, and a grocery list. Scanning is still **simulated** (the user picks every item; no camera or AI in the app). Inventory and groceries are **demo data stored only in the browser** (localStorage), and recipes are original sample data.
+**Current state (Nov 29, 2026, end of Week 3):** the app runs on the Raspberry Pi 5 with the Eyoyo 7-inch 1024×600 touchscreen and the Arducam IMX708 camera. One local process on the Pi serves the API and the interface. The app opens at login, works by touch with swipe scrolling and the on-screen keyboard, and survives reboots.
 
-**Week 2 hardware progress:** the Raspberry Pi 5 (running Raspberry Pi OS), touchscreen display, and Arducam IMX708 camera module have been acquired and set up. After troubleshooting the camera ribbon-cable connection, the camera works and has captured a test image on the Pi. Camera-based ingredient recognition and full hardware/software integration (the app running on the Pi touchscreen, camera capture feeding the scan flow) have **not** been built yet.
+The Scan screen can:
+- **take a real photo** with the Pi camera, or
+- **upload a photo**, or
+- let you pick ingredients by hand.
 
-**Week 3 (in progress, Nov 25):** scope refined to v3 — *discover recipes from real creators, learn to cook them your way* ([PROJECT_SCOPE](docs/PROJECT_SCOPE.md), ADR-030). Raspberry Pi deployment is prepared — the backend can now serve the built frontend from one local process, with a systemd service and kiosk launcher in [device/](device/README.md) — and rehearsed on a Mac, but **not yet run on the Pi**. Hardware: Pi 5 (2 GB), Eyoyo 7-inch 1024×600 touchscreen, Arducam IMX708.
+**Ingredient recognition is still simulated:** photo suggestions are a fixed demo list, the same for every photo, and are clearly labelled. The user corrects them, enters amounts and saves.
+
+Also working:
+- recipe matching, the full recipe view and guided cooking;
+- kitchen inventory with deductions and Undo;
+- a grocery list that can move purchased items into My Kitchen.
+
+Inventory and groceries are **demo data stored only in the browser** (localStorage), and recipes are original sample data.
+
+**Planned, not built:**
+- real AI ingredient recognition;
+- external recipe providers (TheMealDB first, Week 4);
+- the "Hey Kitchen" voice assistant (backlog only);
+- server-side persistence (SQLite, deferred past the Dec 7 demo).
+
+**Progress by week:**
+- **Week 1:** scope, scaffold and the simulated five-area demo.
+- **Week 2:** hardware acquired and set up; the camera captured a test image after ribbon-cable troubleshooting.
+- **Week 3:**
+  - Scope refined to v3: *discover recipes from real creators, learn to cook them your way* ([PROJECT_SCOPE](docs/PROJECT_SCOPE.md), ADR-030).
+  - M3.1 deployed the app on the Pi.
+  - M3.2 added photo upload with simulated suggestions.
+  - M3.3 added camera capture in the app.
+  - M3.4 fixed touch scrolling, the on-screen keyboard and the layout.
+  - UX-03 added grocery → My Kitchen on purchase.
+
+  Details: [ROADMAP](docs/ROADMAP.md#week-3-status-recorded-nov-29-2026), [journal](docs/journal/week-3.md).
 
 ## Product areas
 1. **Ingredient scanning** — Pi camera capture or photo upload, AI recognition (a core goal; a labelled mock stands in until real recognition is configured, consented to and tested), user confirms/corrects results, then optionally enters an exact quantity, an estimate, or skips quantity.
@@ -22,9 +51,11 @@ Priorities: **P0** end-to-end scan → confirm → match → full recipe view �
 
 | Area | Capability | Status | Notes |
 |---|---|---|---|
-| Scanning | Ingredient "scan" | Simulated | Scan screen: pick from the catalog (`GET /api/ingredients`), type free-text items, or load a fixed "sample suggestions" list. Banner: SIMULATED SCAN — no camera or AI |
-| Scanning | Verify + quantity entry | Implemented (UI) | Per item: exact / estimate / unknown, amount + unit; unknown is saved as `null`, never 0; explicit "Save to My Kitchen" |
-| Scanning | Pi camera capture, AI recognition | Partial (hardware only) | Pi 5, touchscreen and Arducam IMX708 camera set up; a test image was captured on the Pi (Nov 22). No capture/upload code, no recognition, and the app's scan flow is still simulated |
+| Scanning | Pick ingredients by hand | Implemented | Scan → "Pick from list": tap catalog items (`GET /api/ingredients`), type free text, or load a fixed "sample suggestions" list (labelled as not recognition) |
+| Scanning | Photo upload | Implemented | Scan → "From a photo" → Choose photo: preview on screen; `POST /api/scans` checks the real file type (JPEG/PNG/WebP) and size (≤10 MB) in memory; nothing is stored (ADR-035) |
+| Scanning | Pi camera capture | Implemented (on the Pi) | Scan → "From a photo" → **Take photo**: `rpicam-still` capture (~2 s, 1536×864) read from stdout, no file written; one capture at a time; clear errors if the camera is missing, busy or slow; hidden where no camera is configured (ADR-036). Owner-verified: readable close-up of a product label, minor glare |
+| Scanning | Ingredient recognition | **Simulated** | `MockVision` returns the same 4 suggestions for every photo (one not in the catalog), with no confidence or amounts; labelled "SIMULATED RESULTS — not detected from your photo" and "demo suggestion". Real AI recognition is **planned** (off by default until configured, consented to and tested) |
+| Scanning | Correct, verify + quantity entry | Implemented (UI) | Remove wrong suggestions, add missing items by typing; per item exact / estimate / unknown, amount + unit; unknown is saved as `null`, never 0; explicit "Save to My Kitchen" |
 | Discovery | Curated demo recipes | Implemented (sample data) | 4 **original sample recipes** in `backend/app/data.py` with structured quantities, notes, substitutions, safety cautions, provenance; quantities are illustrative, not kitchen-tested; labelled "Sample recipe" in the UI |
 | Discovery | Quantity-aware matching | Implemented | UI calls `POST /api/recipes/match` with the demo inventory: match %, missing, not enough, not checked, assumed staples, ranking reasons |
 | Discovery | Filters: servings, time, pantry staples | Implemented | Servings scale amounts (backend); time limit chips; opt-in "assume pantry staples" toggle |
@@ -33,20 +64,22 @@ Priorities: **P0** end-to-end scan → confirm → match → full recipe view �
 | Viewing & cooking | Full recipe view | Implemented | `GET /api/recipes/{id}/full`: amounts (scaled when servings differ), preparation, substitutions, directions, step safety notes, food-safety cautions, notes, source/licence note, per-ingredient kitchen status |
 | Viewing & cooking | Guided cooking | Implemented | One step at a time, large Previous/Next, tappable progress bar, step ingredients with amounts, safety notes, arrow keys; links to/from the full recipe; "Continue cooking" on Home |
 | Viewing & cooking | Timers | Planned | Enhancement (P1) |
-| Inventory | My Kitchen (demo) | Simulated storage | Add / edit / remove items, availability, exact/estimated/unknown amounts. Stored only in this browser (versioned localStorage, `skh.state` v1); labelled "Demo inventory" |
+| Inventory | My Kitchen (demo) | Simulated storage | Add / edit / remove items, availability, exact/estimated/unknown amounts. Stored only in this browser (versioned localStorage, `skh.state` v2); labelled "Demo inventory" |
 | Inventory | Low-stock indicators | Implemented (demo) | User-set threshold; status computed by `POST /api/inventory/stock-status`; shown only when amount and threshold are known and comparable |
 | Inventory | Deductions after cooking | Implemented (demo) | “Review inventory usage” after guided cooking: backend preview → user ticks lines → `POST /api/deductions/apply` (backend computes results) → **Undo** of the latest update, kept across refresh, refused if those items changed since. Unknown amounts, incompatible units and items not in My Kitchen are never deducted; nothing goes negative (shortfalls mark the item used up with an unknown amount) |
-| Grocery list | Manual + recipe items, purchased, move to kitchen | Implemented (demo) | Add / edit / remove; “Add” on recipe cards and the recipe view adds missing items (recipe amount) and shortages (backend shortfall). Duplicates combine only when the backend says amounts are compatible; otherwise kept separate with a note. Purchased ≠ owned: moving to My Kitchen is a separate two-step, confirmed action. Stored in browser localStorage |
+| Grocery list | Manual + recipe items, purchased | Implemented (demo) | Add / edit / remove; “Add” on recipe cards and the recipe view adds missing items (recipe amount) and shortages (backend shortfall). Duplicates combine only when the backend says amounts are compatible; otherwise kept separate with a note. Stored in browser localStorage |
+| Grocery list | Purchased → My Kitchen (UX-03) | Implemented (demo) | Ticking an item offers “Add to My Kitchen?”, prefilled and editable; “Not now” keeps the purchase. `POST /api/grocery/transfer` merges compatible amounts into the existing item, never guesses unknown or incompatible ones (the user chooses), restocks used-up items. Moved items stay in Purchased with an “In My Kitchen” badge and can't be added twice; recipe matches update (ADR-034) |
 | Platform | Reset demo data | Implemented | Home → “Reset demo data” (confirmation) clears inventory, groceries and the pending undo |
-| Platform | Touchscreen layout | Implemented | Designed for 1280×720 landscape; responsive to desktop and phone widths |
-| Platform | Device preview / kiosk | Implemented | Desktop "Device preview" shows the app in a simulated 1280×720 bezel; `?mode=kiosk` fills the screen with no bezel. Not yet tested on Pi hardware (the Pi display is 1024×600) |
-| Platform | Raspberry Pi deployment | Prepared, not yet run on the Pi | Optional `SKH_STATIC_DIR` makes the backend also serve the built frontend (one process, localhost only; tested). systemd user service + Chromium kiosk launcher in `device/`. Rehearsed on a Mac with the full browser walkthrough passing |
+| Platform | Touchscreen layout | Implemented | 1280×720 and the Pi's 1024×600 (1024×564 app area); finger-swipe scrolling, on-screen keyboard with the focused field and dialog buttons kept visible, ≥44 px touch targets; responsive to desktop and phone widths |
+| Platform | Device preview / kiosk | Implemented | Desktop "Device preview" shows the app in a simulated 1280×720 bezel; `?mode=kiosk` drops the bezel and preview toggle. On the Pi it runs in a maximized app window (not full screen, so the on-screen keyboard can appear; ADR-033) |
+| Platform | Raspberry Pi deployment | Implemented (on the Pi since Nov 25) | `SKH_STATIC_DIR` makes the backend also serve the built frontend (one process on 127.0.0.1 only; tested). systemd user service, Chromium launcher at login, touch/keyboard setup in [device/README.md](device/README.md). Survives reboot; 183 tests pass on the Pi |
+| Platform | Voice assistant ("Hey Kitchen") | Planned | Backlog only (SKH-25, SKH-33 hardware research); no audio hardware or code |
 | Platform | Server persistence | Deferred | SQLite deferred past the Dec 7 demo (ADR-030); demo data stays in browser storage |
 
 ## Architecture
 - `frontend/` — React + TypeScript + Vite, no extra runtime dependencies. `src/screens/` (Home, Scan, Kitchen, Recipes, Recipe, Cook), `src/components/` (nav rail, device frame, quantity editor, UI primitives, icons), `src/api.ts`, `src/types.ts`, `src/state.tsx` + `src/storage.ts` (versioned localStorage), `src/router.ts` (hash routes), `src/styles.css`
-- `backend/` — FastAPI + Pydantic. `app/models.py` (schemas), `app/units.py` + `app/quantities.py` (units, conversion, comparison), `app/catalog.py` (ingredient catalog), `app/data.py` (sample recipes), `app/matching.py`, `app/deductions.py`, `app/main.py` (routes)
-- `device/` — Raspberry Pi deployment: systemd service, kiosk launcher and setup steps ([device/README.md](device/README.md)). No Pi-only Python packages are used by the backend or its tests
+- `backend/` — FastAPI + Pydantic. `app/models.py` (schemas), `app/units.py` + `app/quantities.py` (units, conversion, comparison), `app/catalog.py` (ingredient catalog), `app/data.py` (sample recipes), `app/matching.py`, `app/deductions.py` + `app/apply.py` (deductions, undo), `app/transfer.py` (grocery → My Kitchen), `app/scans.py` (image validation + simulated suggestions), `app/camera.py` (Pi camera via `rpicam-still`), `app/config.py`, `app/main.py` (routes)
+- `device/` — Raspberry Pi deployment: systemd service (with `SKH_CAMERA=rpicam`), app launcher and setup steps, including the touch and on-screen-keyboard settings ([device/README.md](device/README.md)). No Pi-only Python packages are used by the backend or its tests
 - `docs/` — scope, architecture, data models, decisions, roadmap, backlog, hardware, journal, portfolio copy
 
 See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) and the proposed schemas in [docs/DATA_MODELS.md](docs/DATA_MODELS.md).
@@ -73,14 +106,15 @@ Open the URL printed by Vite (typically `http://127.0.0.1:5173`). The frontend p
 
 Demo journeys:
 1. **Cooking:** Home → Add ingredients (simulated: tap items, verify amounts, save) → My Kitchen → Recipes (servings, time, pantry-staple toggle) → View → Start guided cooking → Finish → **Review inventory usage** → Update My Kitchen → **Undo** (on the confirmation screen, My Kitchen, or Home).
-2. **Groceries:** Recipes → **Add** on a recipe card (or “Add missing to grocery list” in the recipe view) → Grocery → tick items as purchased → **Move to My Kitchen…** → check amounts → confirm.
+2. **Groceries:** Recipes → **Add** on a recipe card (or “Add missing to grocery list” in the recipe view) → Grocery → tick an item as purchased → **Add to My Kitchen?** → check the amount → Review → confirm (or **Not now**; later, **Add to My Kitchen…** under Purchased).
+3. **Photo scan:** Add ingredients → **From a photo** → **Take photo** (on the Pi) or **Choose photo** → see the photo and the *simulated* suggestions → remove/add items → Verify amounts → Save.
 
 Start over any time with Home → **Reset demo data**.
 
 Display modes:
 - **Browser view** (default): responsive layout filling the window.
 - **Device preview**: the "Device preview" button at the bottom of the side rail shows the app inside a simulated 1280×720 touchscreen bezel, scaled to fit (desktop windows ≥ 900px wide; the choice is remembered).
-- **Kiosk**: open `http://127.0.0.1:5173/?mode=kiosk` — fills the screen with no bezel and no preview toggle (intended for the Pi's Chromium kiosk).
+- **Kiosk**: open `http://127.0.0.1:5173/?mode=kiosk` — no bezel and no preview toggle. On the Pi, `device/kiosk.sh` opens this in a maximized Chromium app window at login.
 
 Demo inventory and preferences live in this browser's localStorage under `skh.state`; clear site data to reset.
 
@@ -100,9 +134,11 @@ Browser walkthrough (repeatable; no extra dependencies, needs a local Chrome): w
 cd frontend
 npm run walkthrough      # screenshots + report to <system tmp>/skh-walkthrough; exits 1 on any failure
 ```
-It covers both demo journeys, refresh persistence, undo (including the refused-after-edit case), reset, storage migration, 1280×720 overflow and touch-target checks, device preview, kiosk and a 390×844 phone layout. Set `CHROME_PATH` if Chrome is not at the macOS default location, and `BASE_URL` to test another frontend origin (e.g. `BASE_URL=http://127.0.0.1:4173/` for `npm run preview`).
+It covers the cooking and grocery journeys (including grocery → My Kitchen and double-count prevention), the photo scan at the Pi's 1024×564 size (rejected fake image, preview, simulated labels, corrections, save, nothing stored), refresh persistence, undo (including the refused-after-edit case), reset, storage migration, overflow and touch-target checks, device preview, kiosk and a 390×844 phone layout. Camera capture itself needs the Pi; on a Mac the walkthrough checks that upload is offered instead. Set `CHROME_PATH` if Chrome is not at the macOS default location, and `BASE_URL` to test another frontend origin (e.g. `BASE_URL=http://127.0.0.1:4173/` for `npm run preview`).
 
-Last verified Nov 15, 2026 (Claude Code session on the owner's Mac; deployment prep): backend 120 passed (1 Starlette/httpx deprecation warning); frontend build succeeded; walkthrough 29/29 both against the dev servers and against a production-style cross-origin build (see “Deploying to Render”). Earlier the same day: backend 108 passed (1 Starlette/httpx deprecation warning); frontend type-check and production build succeeded; walkthrough 29 checks + 11 layout measurements passed with no console errors. Screenshots in `docs/screenshots/`. Not yet tried by hand on a physical touchscreen.
+Last verified Nov 29, 2026 (Claude Code session on the owner's Mac): backend **183 passed** (1 Starlette/httpx deprecation warning); frontend build succeeded; walkthrough **36/36** passed with no console errors. On the Pi the same day: 183 passed, service active on 127.0.0.1, a real camera capture through the app returned labelled simulated suggestions and left no files. Owner touchscreen tests (Nov 25–29): navigation, swipe scrolling, on-screen keyboard, guided cooking, grocery → My Kitchen, photo upload, camera capture. Not yet confirmed by touch: deduction review → Undo (covered by the walkthrough).
+
+Earlier, Nov 15 (deployment prep): backend 120 passed (1 Starlette/httpx deprecation warning); frontend build succeeded; walkthrough 29/29 both against the dev servers and against a production-style cross-origin build (see “Deploying to Render”). Earlier the same day: backend 108 passed (1 Starlette/httpx deprecation warning); frontend type-check and production build succeeded; walkthrough 29 checks + 11 layout measurements passed with no console errors. Screenshots in `docs/screenshots/` (Nov 14–15; Pi screenshots not added yet).
 
 ## Deploying to Render (prepared, not yet deployed)
 Source: public GitHub repository **https://github.com/hsheik20/smart-kitchen-hub** (branch `main`). No Render services have been created yet. The backend is stateless (it stores no inventory, groceries, photos or accounts); demo data stays in each visitor's browser (ADR-028). No secrets are needed.
@@ -160,13 +196,17 @@ Implemented:
 - `POST /api/deductions/apply` — body `{recipe_id, servings_cooked, inventory, include: [ingredient ids]}`; recomputes the preview, applies only confirmed deductible lines, returns updated inventory + an undo `batch`; stores nothing
 - `POST /api/deductions/undo` — body `{batch, inventory}`; restores the batch's before-snapshots, or **409** if any affected item changed since
 - `POST /api/quantities/combine` — body `{pairs: [{existing, incoming}]}`; sums only when both amounts are known and units compatible, otherwise says why not
+- `POST /api/grocery/transfer` — body `{inventory, items: [{grocery_id, ingredient_id, display_name, quantity, already_transferred}], choices}`; per item new / added / restock / conflict / already_transferred plus the resulting inventory; stores nothing
+- `POST /api/scans` — the photo as the raw request body (`Content-Type: image/jpeg|png|webp`); 400 empty/truncated, 413 over 10 MB, 415 not JPEG/PNG/WebP (checked by file signature); returns **simulated** suggestions (`simulated: true`, no confidence or amounts); nothing stored
+- `POST /api/scans/capture` — Pi camera capture through the same path, plus a `preview_data_url`; 503 no camera, 504 timeout, 409 busy or already capturing, 502 capture failed
+- `GET /api/camera` — `{configured, available, busy, message}`; never captures
 
 The two original GET recipe endpoints keep their v0.1 flat shape for compatibility (ADR-016); the new UI no longer uses them. Interactive docs: `http://127.0.0.1:8000/docs`.
 
-Planned endpoints (scans, inventory, deductions, grocery list) are listed in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md#api-roadmap).
+Planned endpoints (server-side inventory, grocery and scan sessions with SQLite, providers) are listed in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md#api-roadmap).
 
 ## Known issues
-- Not deployed yet. The code is prepared for Render (see “Deploying to Render”), but no Render services exist.
+- Not deployed to Render yet (the app runs on the Pi). The code is prepared for Render (see “Deploying to Render”), but no Render services exist.
 - A Render free-tier backend sleeps when idle; the first request after a pause can take up to about a minute, and the app shows “Cannot reach the backend … retry” meanwhile.
 - Demo inventory, groceries and the pending undo live in one browser's localStorage (`skh.state`, version 2); not shared between devices, lost if site data is cleared.
 - Only the most recent cooking update can be undone.
@@ -174,17 +214,25 @@ Planned endpoints (scans, inventory, deductions, grocery list) are listed in [do
 - Moving a purchased item whose units can't be combined with the kitchen amount asks the user to keep one amount or the other; the two are never added.
 - Sample recipe quantities have known inconsistencies flagged for owner review (see `docs/BACKLOG.md`, SKH-03).
 - Low-stock "can't compare" messages show raw unit codes (e.g. "clove", "g").
-- Touch interaction has been checked only in a headless browser, not on a physical touchscreen.
+- Ingredient recognition is simulated: photo suggestions don't depend on the photo. Real AI recognition is planned (SKH-08 real adapter).
+- On the Pi, the Raspberry Pi taskbar stays visible above the app (needed so the on-screen keyboard can appear; ADR-033). The photo file picker is the system dialog, whose rows are smaller than the app's.
+- Camera photos in dim light come out dark, and close-ups can show glare; the camera mount (planned above the screen) isn't built yet.
+- Deduction review → Undo has been verified by the automated walkthrough but not yet by hand on the touchscreen.
 - Restricted-instruction recipes show no link to the source URL (no such recipes exist yet).
 
 ## Hardware
-Status (Nov 22, 2026): Raspberry Pi 5 running Raspberry Pi OS, touchscreen display, and Arducam IMX708 camera module acquired and configured; camera ribbon-cable connectivity was troubleshot and a test image captured. The app has not yet been run on the Pi touchscreen, and the camera is not yet connected to the app. See [docs/HARDWARE.md](docs/HARDWARE.md). Update (Nov 25): the board is a Pi 5 **2 GB** and the display an **Eyoyo 7-inch 1024×600**; deployment steps are in [device/README.md](device/README.md).
+Status (Nov 29, 2026):
+- **Board:** Raspberry Pi 5 (2 GB) on Raspberry Pi OS Trixie.
+- **Display:** Eyoyo 7-inch 1024×600 touchscreen (HDMI video, USB touch).
+- **Camera:** Arducam IMX708 (ribbon cable, `rpicam-still`).
+
+All three work with the app. Camera images are readable for close-ups in good light; the camera is to be mounted above the screen (not built yet). There's no audio hardware yet. Details: [docs/HARDWARE.md](docs/HARDWARE.md); setup: [device/README.md](device/README.md).
 
 Original plan: Raspberry Pi 5 2GB or 4GB, official Camera Module 3, official 7-inch Touch Display 2. Verify retailer stock, total delivered price, cable and enclosure compatibility before ordering. The 7-inch panel is portrait-native; test landscape layout before enclosure design. See [docs/HARDWARE.md](docs/HARDWARE.md).
 
 ## Privacy, safety, rights
 - No secrets in git; provider keys stay server-side in environment variables.
-- Do not store or log raw food photos by default; validate type and size of uploads.
+- Photos (upload or camera) are validated by type and size and processed in memory only: never written to disk, logged or kept, and never stored in the browser. A camera photo is sent once to the local kiosk browser for the on-screen preview.
 - AI recognition can be wrong — users always confirm before anything is saved or matched.
 - Quantities are never invented; unknown stays unknown, and inventory is only changed after user confirmation.
 - Recipe licensing and attribution are checked before storing or displaying full instructions; ratings appear only when a provider supplies them.

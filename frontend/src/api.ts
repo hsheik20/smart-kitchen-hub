@@ -1,7 +1,7 @@
 // Thin client for the FastAPI backend. All quantity/matching logic stays server-side.
 import type {
-  DeductionApplyResponse, DeductionBatch, DeductionProposal, Ingredient, InventoryItem, InventoryRecord,
-  MatchRequest, MatchResponse, Quantity, QuantityCombineResult, Recipe, StockStatus, UnitInfo,
+  DeductionApplyResponse, DeductionBatch, DeductionProposal, GroceryTransferResponse, Ingredient, InventoryItem, InventoryRecord,
+  CameraStatus, MatchRequest, MatchResponse, Quantity, QuantityCombineResult, Recipe, ScanResult, StockStatus, UnitInfo,
 } from './types'
 
 export class ApiError extends Error {
@@ -21,7 +21,7 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
   try {
     response = await fetch(API_BASE_URL + path, {
       ...init,
-      headers: init?.body ? { 'Content-Type': 'application/json' } : undefined,
+      headers: init?.headers ?? (init?.body ? { 'Content-Type': 'application/json' } : undefined),
     })
   } catch {
     throw new ApiError(API_BASE_URL
@@ -67,6 +67,17 @@ export const api = {
     request<DeductionApplyResponse>('/api/deductions/apply', post({ recipe_id, servings_cooked, inventory: items.map(toRecord), include })),
   deductionUndo: (batch: DeductionBatch, items: InventoryItem[]) =>
     request<{ inventory: InventoryRecord[]; restored: string[] }>('/api/deductions/undo', post({ batch, inventory: items.map(toRecord) })),
+  /** Send a photo's bytes for validation and (simulated) suggestions. Nothing is stored server-side (ADR-035). */
+  scan: (photo: Blob) => request<ScanResult>('/api/scans',
+    { method: 'POST', body: photo, headers: { 'Content-Type': photo.type || 'application/octet-stream' } }),
+  cameraStatus: () => request<CameraStatus>('/api/camera'),
+  /** Take a photo with the Pi camera; same validation and (simulated) suggestions as an upload (ADR-036). */
+  capture: () => request<ScanResult>('/api/scans/capture', { method: 'POST' }),
+  /** Proposed result of moving purchased items into My Kitchen; stores nothing (ADR-034). */
+  groceryTransfer: (items: InventoryItem[], transfer: {
+    grocery_id: string; ingredient_id: string | null; display_name: string; quantity: Quantity; already_transferred: boolean
+  }[], choices: Record<string, 'keep' | 'replace'> = {}) =>
+    request<GroceryTransferResponse>('/api/grocery/transfer', post({ inventory: items.map(toRecord), items: transfer, choices })),
   combine: (pairs: { existing: Quantity | null; incoming: Quantity | null }[]) =>
     request<QuantityCombineResult[]>('/api/quantities/combine', post({ pairs })),
 }

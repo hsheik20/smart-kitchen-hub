@@ -70,7 +70,10 @@ export function loadState(): LoadResult {
       state: {
         version: STORAGE_VERSION,
         inventory,
-        groceries: Array.isArray(parsed.groceries) ? parsed.groceries.filter(looksLikeGrocery) : [],
+        // transferred_at was added in UX-03 without a version change: older items simply haven't been transferred.
+        groceries: Array.isArray(parsed.groceries)
+          ? parsed.groceries.filter(looksLikeGrocery).map((g: GroceryItem) => ({ ...g, transferred_at: g.transferred_at ?? null }))
+          : [],
         lastDeduction: looksLikeDeduction(parsed.lastDeduction) ? parsed.lastDeduction : null,
         prefs,
       },

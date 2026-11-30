@@ -1,5 +1,6 @@
 // Grocery list (demo data in browser storage). Purchased items are NOT inventory until the user
-// explicitly moves them to My Kitchen and confirms the resulting amounts (ADR-011).
+// explicitly moves them to My Kitchen and confirms the resulting amounts (ADR-011). Marking an item
+// purchased offers that move right away (UX-03, ADR-034); skipping keeps the purchase.
 import { useMemo, useState } from 'react'
 import { api, cleanQuantity } from '../api'
 import { Icon } from '../components/Icon'
@@ -9,28 +10,33 @@ import { formatAmount, formatRecipeAmount, lookupIngredient } from '../format'
 import { useAddToGrocery } from '../hooks'
 import { href } from '../router'
 import { itemKey, useStore } from '../state'
-import type { GroceryItem, InventoryItem, Quantity } from '../types'
+import type { GroceryItem, GroceryTransferLine, Quantity } from '../types'
 
 type Editing = { mode: 'add' } | { mode: 'edit'; item: GroceryItem }
 
 export function GroceryScreen() {
   const { groceries, setGroceries } = useStore()
   const [editing, setEditing] = useState<Editing | null>(null)
-  const [moving, setMoving] = useState(false)
+  // Items offered for the move to My Kitchen: one just ticked, or all purchased ones not yet moved.
+  const [moving, setMoving] = useState<{ ids: string[]; offer: boolean } | null>(null)
   const [confirmClear, setConfirmClear] = useState(false)
   const toBuy = groceries.filter((g) => !g.purchased)
   const bought = groceries.filter((g) => g.purchased)
+  const notMoved = bought.filter((g) => !g.transferred_at)
 
   const toggle = (g: GroceryItem) => {
+    if (g.transferred_at) return   // already in My Kitchen: un-ticking and re-ticking must not add it twice
     const now = new Date().toISOString()
     setGroceries((cur) => cur.map((x) => x.id === g.id
       ? { ...x, purchased: !x.purchased, purchased_at: x.purchased ? null : now, updated_at: now } : x))
+    if (!g.purchased) setMoving({ ids: [g.id], offer: true })
   }
+  const movingItems = moving ? groceries.filter((g) => moving.ids.includes(g.id) && g.purchased && !g.transferred_at) : []
 
   return (
     <div className="screen-body grocery fit">
       <ScreenHeader title="Grocery list" subtitle={
-        <><Badge tone="demo" icon="info">Demo list</Badge> Saved only in this browser · purchased items are not added to My Kitchen automatically</>
+        <><Badge tone="demo" icon="info">Demo list</Badge> Saved only in this browser · purchased items go to My Kitchen only when you confirm</>
       }>
         <button type="button" className="btn btn-primary" onClick={() => setEditing({ mode: 'add' })}>
           <Icon name="plus" size={20} /> Add item
@@ -70,12 +76,14 @@ export function GroceryScreen() {
                 <ul className="grocery-list scroll-y">
                   {bought.map((g) => <GroceryRow key={g.id} item={g} onToggle={() => toggle(g)} onEdit={() => setEditing({ mode: 'edit', item: g })} />)}
                 </ul>
-                <div className="move-bar">
-                  <p className="hint">Not in My Kitchen yet. Review amounts before moving.</p>
-                  <button type="button" className="btn btn-primary" onClick={() => setMoving(true)}>
-                    <Icon name="kitchen" size={20} /> Move to My Kitchen…
-                  </button>
-                </div>
+                {notMoved.length > 0 && (
+                  <div className="move-bar">
+                    <p className="hint">{notMoved.length} not in My Kitchen yet. Review amounts before adding.</p>
+                    <button type="button" className="btn btn-primary" onClick={() => setMoving({ ids: notMoved.map((g) => g.id), offer: false })}>
+                      <Icon name="kitchen" size={20} /> Add to My Kitchen…
+                    </button>
+                  </div>
+                )}
               </>
             )}
           </section>
@@ -83,7 +91,7 @@ export function GroceryScreen() {
       )}
 
       {editing && <GrocerySheet editing={editing} onClose={() => setEditing(null)} />}
-      {moving && <MoveSheet items={bought} onClose={() => setMoving(false)} />}
+      {moving && movingItems.length > 0 && <MoveSheet items={movingItems} offer={moving.offer} onClose={() => setMoving(null)} />}
     </div>
   )
 }
@@ -91,14 +99,16 @@ export function GroceryScreen() {
 function GroceryRow({ item, onToggle, onEdit }: { item: GroceryItem; onToggle: () => void; onEdit: () => void }) {
   return (
     <li className={`grocery-row${item.purchased ? ' is-bought' : ''}`}>
-      <button type="button" className="check-btn" role="checkbox" aria-checked={item.purchased}
-        aria-label={`${item.purchased ? 'Mark not purchased' : 'Mark purchased'}: ${item.display_name}`} onClick={onToggle}>
+      <button type="button" className="check-btn" role="checkbox" aria-checked={item.purchased} disabled={!!item.transferred_at}
+        aria-label={item.transferred_at ? `${item.display_name}: purchased and added to My Kitchen`
+          : `${item.purchased ? 'Mark not purchased' : 'Mark purchased'}: ${item.display_name}`} onClick={onToggle}>
         {item.purchased && <Icon name="check" size={22} />}
       </button>
       <div className="grocery-text">
         <strong>{item.display_name}</strong>
         <span className="grocery-qty">{item.quantity.amount === null && !item.quantity.display_text ? 'No amount' : formatRecipeAmount(item.quantity)}</span>
         <span className="grocery-meta">
+          {item.transferred_at && <Badge tone="sage" icon="kitchen">In My Kitchen</Badge>}
           {item.recipe_title && <span>{item.source === 'recipe_shortfall' ? 'Short for' : 'For'} {item.recipe_title}</span>}
           {item.ingredient_id === null && <Badge tone="warn">not in catalog</Badge>}
           {item.note && item.source !== 'recipe_shortfall' && <span className="muted">{item.note}</span>}
@@ -175,110 +185,109 @@ function GrocerySheet({ editing, onClose }: { editing: Editing; onClose: () => v
 }
 
 // ------------------------------------------------------------- move purchased → My Kitchen
-type Outcome =
-  | { kind: 'new'; quantity: Quantity }
-  | { kind: 'restock'; quantity: Quantity; existing: InventoryItem }
-  | { kind: 'add'; quantity: Quantity; result: Quantity; existing: InventoryItem }
-  | { kind: 'conflict'; quantity: Quantity; existing: InventoryItem; reason: string; choice: 'keep' | 'replace' }
+// The backend decides per item: new, added (compatible amounts summed), restock (was used up) or
+// conflict (unknown amount or incompatible units: the user picks which amount to keep). ADR-034.
+const STATUS_TEXT: Record<GroceryTransferLine['status'], string> = {
+  new: 'New in My Kitchen', added: 'Added to what you have', restock: 'Restocked (was used up)',
+  conflict: "Amounts can't be added", already_transferred: 'Already in My Kitchen',
+}
 
-function MoveSheet({ items, onClose }: { items: GroceryItem[]; onClose: () => void }) {
-  const { catalog, inventory, saveItems, setGroceries, notify } = useStore()
+function MoveSheet({ items, offer, onClose }: { items: GroceryItem[]; offer: boolean; onClose: () => void }) {
+  const { catalog, inventory, mergeServerInventory, setGroceries, notify } = useStore()
   const byKey = useMemo(() => new Map(inventory.map((i) => [itemKey(i), i])), [inventory])
   const [stage, setStage] = useState<'amounts' | 'review'>('amounts')
   const [drafts, setDrafts] = useState<Record<string, QuantityDraft>>(
     () => Object.fromEntries(items.map((g) => [g.id, draftFrom(g.quantity, byKey.get(itemKey(g))?.quantity.unit ?? 'each')])))
   const [selected, setSelected] = useState<Set<string>>(() => new Set(items.map((g) => g.id)))
   const [errors, setErrors] = useState<Record<string, string>>({})
-  const [outcomes, setOutcomes] = useState<Record<string, Outcome>>({})
+  const [lines, setLines] = useState<GroceryTransferLine[]>([])
+  const [choices, setChoices] = useState<Record<string, 'keep' | 'replace'>>({})
   const [busy, setBusy] = useState(false)
   const [failure, setFailure] = useState<string | null>(null)
   const chosen = items.filter((g) => selected.has(g.id))
 
-  const review = async () => {
+  const payload = () => {
     const errs: Record<string, string> = {}
-    const qs: Record<string, Quantity> = {}
+    const out = []
     for (const g of chosen) {
       const q = draftToQuantity(drafts[g.id])
       if (typeof q === 'string') errs[g.id] = q
-      else qs[g.id] = cleanQuantity(q)
+      else out.push({ grocery_id: g.id, ingredient_id: g.ingredient_id, display_name: g.display_name,
+        quantity: cleanQuantity({ ...q, display_text: null }), already_transferred: !!g.transferred_at })
     }
     setErrors(errs)
-    if (Object.keys(errs).length || !chosen.length) return
-    const out: Record<string, Outcome> = {}
-    const toCombine: GroceryItem[] = []
-    for (const g of chosen) {
-      const existing = byKey.get(itemKey(g))
-      if (!existing) out[g.id] = { kind: 'new', quantity: qs[g.id] }
-      else if (existing.availability === 'out') out[g.id] = { kind: 'restock', quantity: qs[g.id], existing }
-      else toCombine.push(g)
-    }
+    return Object.keys(errs).length ? null : out
+  }
+
+  const review = async () => {
+    const body = payload()
+    if (!body || !body.length) return
     setBusy(true); setFailure(null)
     try {
-      if (toCombine.length) {
-        const results = await api.combine(toCombine.map((g) => ({ existing: cleanQuantity(byKey.get(itemKey(g))!.quantity), incoming: qs[g.id] })))
-        toCombine.forEach((g, i) => {
-          const existing = byKey.get(itemKey(g))!
-          const r = results[i]
-          out[g.id] = r.combinable && r.result
-            ? { kind: 'add', quantity: qs[g.id], result: r.result, existing }
-            : { kind: 'conflict', quantity: qs[g.id], existing, reason: r.reason, choice: 'keep' }
-        })
-      }
-      setOutcomes(out)
+      const res = await api.groceryTransfer(inventory, body)
+      setLines(res.lines)
+      setChoices(Object.fromEntries(res.lines.filter((l) => l.status === 'conflict').map((l) => [l.grocery_id, 'keep' as const])))
       setStage('review')
     } catch (e) {
       setFailure((e as Error).message)
     } finally { setBusy(false) }
   }
 
-  const confirm = () => {
-    const now = chosen.map((g) => {
-      const o = outcomes[g.id]
-      const existing = 'existing' in o ? o.existing : undefined
-      const quantity = o.kind === 'add' ? o.result : o.kind === 'conflict' && o.choice === 'keep' ? existing!.quantity : o.quantity
-      return {
-        ingredient_id: g.ingredient_id, display_name: existing?.display_name ?? g.display_name,
-        availability: 'available' as const, quantity, low_stock_threshold: existing?.low_stock_threshold ?? null,
-      }
-    })
-    saveItems(now)
-    const moved = new Set(chosen.map((g) => g.id))
-    setGroceries((cur) => cur.filter((g) => !moved.has(g.id)))
-    notify(`Moved ${chosen.length} item${chosen.length === 1 ? '' : 's'} to My Kitchen.`)
-    onClose()
+  const confirm = async () => {
+    const body = payload()
+    if (!body) return
+    setBusy(true); setFailure(null)
+    try {
+      // Recomputed with the user's choices against the current inventory, then applied.
+      const res = await api.groceryTransfer(inventory, body, choices)
+      mergeServerInventory(res.inventory)
+      const moved = new Set(res.lines.filter((l) => l.status !== 'already_transferred').map((l) => l.grocery_id))
+      const now = new Date().toISOString()
+      setGroceries((cur) => cur.map((g) => moved.has(g.id) ? { ...g, transferred_at: now, updated_at: now } : g))
+      notify(`Added ${moved.size} item${moved.size === 1 ? '' : 's'} to My Kitchen. Recipe matches are updated.`)
+      onClose()
+    } catch (e) {
+      setFailure((e as Error).message)
+    } finally { setBusy(false) }
   }
 
+  const single = items.length === 1
+  const title = stage === 'review' ? 'Confirm changes to My Kitchen'
+    : single ? `Add ${items[0].display_name} to My Kitchen?` : 'Add purchased items to My Kitchen'
   return (
-    <Sheet title={stage === 'amounts' ? 'Move purchased items to My Kitchen' : 'Confirm changes to My Kitchen'} onClose={onClose} footer={
+    <Sheet title={title} onClose={onClose} footer={
       stage === 'amounts' ? (
         <>
-          <span className="hint">Step 1 of 2 · check what you actually bought</span>
+          <span className="hint">{offer ? 'Stays in Purchased either way' : 'Step 1 of 2 · check what you bought'}</span>
           <span className="spacer" />
-          <button type="button" className="btn btn-secondary" onClick={onClose}>Cancel</button>
-          <button type="button" className="btn btn-primary" disabled={busy || !chosen.length} onClick={review}>Review {chosen.length} <Icon name="right" size={20} /></button>
+          <button type="button" className="btn btn-secondary" onClick={onClose}>{offer ? 'Not now' : 'Cancel'}</button>
+          <button type="button" className="btn btn-primary" disabled={busy || !chosen.length} onClick={review}>Review <Icon name="right" size={20} /></button>
         </>
       ) : (
         <>
           <button type="button" className="btn btn-secondary" onClick={() => setStage('amounts')}><Icon name="left" size={20} /> Back</button>
           <span className="spacer" />
-          <button type="button" className="btn btn-primary" onClick={confirm}><Icon name="check" size={20} /> Move {chosen.length} to My Kitchen</button>
+          <button type="button" className="btn btn-primary" disabled={busy} onClick={confirm}><Icon name="check" size={20} /> Add to My Kitchen</button>
         </>
       )
     }>
-      {failure && <Banner tone="danger" icon="alert" title="Couldn't check amounts">{failure}</Banner>}
+      {failure && <Banner tone="danger" icon="alert" title="Couldn't update My Kitchen">{failure}</Banner>}
       {stage === 'amounts' ? (
         <ul className="move-list">
           {items.map((g) => {
             const existing = byKey.get(itemKey(g))
             return (
               <li key={g.id} className={selected.has(g.id) ? '' : 'is-off'}>
-                <label className="check-row">
-                  <input type="checkbox" checked={selected.has(g.id)} onChange={(e) => setSelected((s) => {
-                    const n = new Set(s); if (e.target.checked) n.add(g.id); else n.delete(g.id); return n
-                  })} />
-                  <strong>{g.display_name}</strong>
-                </label>
-                <small className="muted">{existing ? `In My Kitchen: ${existing.availability === 'out' ? 'used up' : formatAmount(existing.quantity)}` : 'Not in My Kitchen yet'}</small>
+                {single ? <strong>{g.display_name}</strong> : (
+                  <label className="check-row">
+                    <input type="checkbox" checked={selected.has(g.id)} onChange={(e) => setSelected((s) => {
+                      const n = new Set(s); if (e.target.checked) n.add(g.id); else n.delete(g.id); return n
+                    })} />
+                    <strong>{g.display_name}</strong>
+                  </label>
+                )}
+                <small className="muted">{existing ? `In My Kitchen: ${existing.availability === 'out' ? 'used up' : formatAmount(existing.quantity)}` : 'Not in My Kitchen yet'}
+                  {' · '}Amount you bought (choose Unknown if you're not sure):</small>
                 {selected.has(g.id) && (
                   <QuantityEditor compact value={drafts[g.id]} units={catalog.units} error={errors[g.id]}
                     onChange={(d) => { setDrafts((x) => ({ ...x, [g.id]: d })); setErrors((x) => ({ ...x, [g.id]: '' })) }} />
@@ -289,25 +298,24 @@ function MoveSheet({ items, onClose }: { items: GroceryItem[]; onClose: () => vo
         </ul>
       ) : (
         <ul className="move-list">
-          {chosen.map((g) => {
-            const o = outcomes[g.id]
-            return (
-              <li key={g.id}>
-                <strong>{g.display_name}</strong>
-                {o.kind === 'new' && <p>New in My Kitchen: <b>{formatAmount(o.quantity)}</b></p>}
-                {o.kind === 'restock' && <p>Was used up → <b>{formatAmount(o.quantity)}</b></p>}
-                {o.kind === 'add' && <p>{formatAmount(o.existing.quantity)} + {formatAmount(o.quantity)} → <b>{formatAmount(o.result)}</b></p>}
-                {o.kind === 'conflict' && (
-                  <>
-                    <p className="warn-text"><Icon name="alert" size={18} /> {o.reason}. Kitchen has {formatAmount(o.existing.quantity)}; you bought {formatAmount(o.quantity)}.</p>
-                    <Segmented label={`What to keep for ${g.display_name}`} value={o.choice}
-                      onChange={(choice) => setOutcomes((x) => ({ ...x, [g.id]: { ...o, choice } }))}
-                      options={[{ value: 'keep', label: 'Keep kitchen amount' }, { value: 'replace', label: 'Use purchased amount' }]} />
-                  </>
-                )}
-              </li>
-            )
-          })}
+          {lines.map((l) => (
+            <li key={l.grocery_id}>
+              <strong>{l.display_name}</strong> <span className="muted">· {STATUS_TEXT[l.status]}</span>
+              {l.status === 'new' && <p>My Kitchen: <b>{formatAmount(l.incoming)}</b></p>}
+              {l.status === 'restock' && <p>Was used up → <b>{formatAmount(l.incoming)}</b></p>}
+              {l.status === 'added' && l.before && l.after && <p>{formatAmount(l.before)} + {formatAmount(l.incoming)} → <b>{formatAmount(l.after)}</b></p>}
+              {l.status === 'conflict' && l.before && (
+                <>
+                  <p className="warn-text"><Icon name="alert" size={18} /> {l.reason}. Kitchen has {formatAmount(l.before)}; you bought {formatAmount(l.incoming)}.</p>
+                  <Segmented label={`What to keep for ${l.display_name}`} value={choices[l.grocery_id] ?? 'keep'}
+                    onChange={(choice) => setChoices((x) => ({ ...x, [l.grocery_id]: choice }))}
+                    options={[{ value: 'keep', label: 'Keep kitchen amount' }, { value: 'replace', label: 'Use amount bought' }]} />
+                </>
+              )}
+              {(l.status === 'new' || l.status === 'restock' || (l.status === 'conflict' && choices[l.grocery_id] === 'replace'))
+                && l.incoming.amount === null && <p className="hint">Amount unknown: recipes will show it as on hand, but not as enough.</p>}
+            </li>
+          ))}
         </ul>
       )}
     </Sheet>

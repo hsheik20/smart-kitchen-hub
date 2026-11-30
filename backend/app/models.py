@@ -369,3 +369,84 @@ class QuantityCombineResult(BaseModel):
     combinable: bool
     result: Optional[Quantity] = None   # only when combinable
     reason: str
+
+
+# ------------------------------------------- grocery → My Kitchen transfer (UX-03, ADR-034)
+class GroceryTransferItem(BaseModel):
+    """A purchased grocery item with the amount the user confirmed for My Kitchen."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    grocery_id: str = Field(min_length=1, max_length=64)
+    ingredient_id: Optional[str] = Field(default=None, max_length=64)
+    display_name: str = Field(min_length=1, max_length=80)
+    quantity: Quantity = Field(default_factory=Quantity.unknown)
+    already_transferred: bool = False   # set by the client for items moved before; never counted again
+
+
+class GroceryTransferRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    inventory: list[InventoryRecord] = Field(default_factory=list, max_length=200)
+    items: list[GroceryTransferItem] = Field(min_length=1, max_length=100)
+    # For items whose amounts can't be added: keep the kitchen amount (default) or use the purchased one.
+    choices: dict[str, Literal["keep", "replace"]] = Field(default_factory=dict)
+
+
+TransferStatus = Literal["new", "added", "restock", "conflict", "already_transferred"]
+
+
+class GroceryTransferLine(BaseModel):
+    grocery_id: str
+    display_name: str
+    status: TransferStatus
+    inventory_item_id: Optional[str] = None
+    incoming: Quantity
+    before: Optional[Quantity] = None              # kitchen amount before (existing items only)
+    before_availability: Optional[Availability] = None
+    after: Optional[Quantity] = None               # None only for already_transferred
+    reason: str
+
+
+class GroceryTransferResponse(BaseModel):
+    """Proposed result; nothing is stored. The client applies `inventory` after the user confirms."""
+
+    inventory: list[InventoryRecord]   # existing records in request order, then new ones
+    lines: list[GroceryTransferLine]
+
+
+# ----------------------------------------------------------- image scans (SKH-08, ADR-035)
+class ScanCandidate(BaseModel):
+    """A suggested ingredient. No confidence and no quantity: the user confirms and enters amounts."""
+
+    label: str                       # as returned by the provider
+    ingredient_id: Optional[str]     # None when the label is not in the catalog
+    display_name: str                # catalog name when mapped, otherwise the label
+    in_catalog: bool
+
+
+class ScanImageInfo(BaseModel):
+    media_type: str                  # detected from the file signature
+    size_bytes: int
+
+
+class ScanResult(BaseModel):
+    """Not stored. The image itself is not returned or kept."""
+
+    scan_id: str
+    source: Literal["upload", "camera"]
+    provider: str
+    simulated: bool                  # True for MockVision: suggestions do not come from the image
+    notice: Optional[str] = None
+    image: ScanImageInfo
+    candidates: list[ScanCandidate]
+    # Camera captures only: the photo as a data: URL so the screen can show what was taken.
+    # Sent once to the local kiosk browser; never stored (uploads already have their own preview).
+    preview_data_url: Optional[str] = None
+
+
+class CameraStatus(BaseModel):
+    configured: bool                 # SKH_CAMERA set on this device
+    available: bool                  # camera detected (or currently capturing)
+    busy: bool = False               # a capture is in progress
+    message: str

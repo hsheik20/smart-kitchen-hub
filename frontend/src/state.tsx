@@ -14,7 +14,7 @@ interface Catalog {
 }
 
 export type NewInventoryItem = Omit<InventoryItem, 'id' | 'created_at' | 'updated_at'>
-export type NewGroceryItem = Omit<GroceryItem, 'id' | 'created_at' | 'updated_at' | 'purchased' | 'purchased_at'>
+export type NewGroceryItem = Omit<GroceryItem, 'id' | 'created_at' | 'updated_at' | 'purchased' | 'purchased_at' | 'transferred_at'>
 
 interface Store {
   inventory: InventoryItem[]
@@ -29,6 +29,8 @@ interface Store {
   removeItem: (id: string) => void
   /** Take quantity/availability for matching ids from backend-computed records (deduction apply/undo). */
   applyServerInventory: (records: InventoryRecord[]) => void
+  /** Like applyServerInventory, and also adds records the backend created (grocery transfer, ADR-034). */
+  mergeServerInventory: (records: InventoryRecord[]) => void
   setLastDeduction: (d: LastDeduction | null) => void
   setGroceries: (update: (current: GroceryItem[]) => GroceryItem[]) => void
   setPrefs: (patch: Partial<Prefs>) => void
@@ -115,6 +117,25 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     }))
   }, [])
 
+  const mergeServerInventory = useCallback((records: InventoryRecord[]) => {
+    const now = new Date().toISOString()
+    setInventory((cur) => {
+      const known = new Set(cur.map((x) => x.id))
+      const byId = new Map(records.map((r) => [r.id, r]))
+      const updated = cur.map((x) => {
+        const r = byId.get(x.id)
+        if (!r) return x
+        const same = JSON.stringify([r.quantity, r.availability]) === JSON.stringify([x.quantity, x.availability])
+        return same ? x : { ...x, quantity: r.quantity, availability: r.availability, updated_at: now }
+      })
+      const added = records.filter((r) => !known.has(r.id)).map((r) => ({
+        id: r.id, ingredient_id: r.ingredient_id, display_name: r.display_name, availability: r.availability,
+        quantity: r.quantity, low_stock_threshold: r.low_stock_threshold ?? null, created_at: now, updated_at: now,
+      }))
+      return [...updated, ...added]
+    })
+  }, [])
+
   const setGroceries = useCallback((update: (c: GroceryItem[]) => GroceryItem[]) => setGroceriesState(update), [])
   const setPrefs = useCallback((patch: Partial<Prefs>) => setPrefsState((p) => ({ ...p, ...patch })), [])
 
@@ -135,13 +156,13 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   const value = useMemo<Store>(() => ({
     inventory, groceries, lastDeduction, prefs, storageNotice,
     dismissNotice: () => setStorageNotice(null),
-    saveItems, updateItem, removeItem, applyServerInventory, setLastDeduction, setGroceries, setPrefs, resetDemo,
+    saveItems, updateItem, removeItem, applyServerInventory, mergeServerInventory, setLastDeduction, setGroceries, setPrefs, resetDemo,
     toast, notify,
     catalog: {
       ingredients, units, loading: catalogLoading, error: catalogError,
       retry: () => setAttempt((n) => n + 1),
     },
-  }), [inventory, groceries, lastDeduction, prefs, storageNotice, saveItems, updateItem, removeItem, applyServerInventory,
+  }), [inventory, groceries, lastDeduction, prefs, storageNotice, saveItems, updateItem, removeItem, applyServerInventory, mergeServerInventory,
     setGroceries, setPrefs, resetDemo, toast, notify, ingredients, units, catalogLoading, catalogError])
 
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>

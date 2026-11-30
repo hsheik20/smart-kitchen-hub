@@ -1,14 +1,14 @@
-# Architecture — v2 (Nov 14, 2026)
+# Architecture — v2 (Nov 14, 2026; statuses updated Nov 29)
 
 Status markers: **[built]** exists in code today, **[sim]** simulated stand-in, **[planned]** not yet implemented.
 
 ## Context and flow
 ```
- [Pi Camera Module 3 + Picamera2]  or  [Mac upload / simulated selection]   (device adapter)
-                 |                                   |
-                 +---------------> POST /api/scans <-+          [planned; today: [sim] chip selection]
+ [Pi camera: rpicam-still → POST /api/scans/capture]  or  [photo upload → POST /api/scans]  or  [manual pick]
+                 |  [built]                                         |  [built]
+                 +-------------------> run_scan: validate in memory <+
                                         |
-                                 [Vision adapter]  (external AI service; mock adapter for dev)
+                                 [Vision provider]  MockVision [sim, built]; external AI service [planned]
                                         v
                              [Ingredient candidates]
                                         |
@@ -25,19 +25,19 @@ Status markers: **[built]** exists in code today, **[sim]** simulated stand-in, 
                                               |
                                     [React touchscreen UI]  (Pi kiosk browser / Mac / phone later)
 ```
-Mac development uses simulated scanning; production adds device capture and vision.
+On a Mac (or wherever `SKH_CAMERA` is unset) photo upload replaces capture. Recognition is simulated everywhere until a real vision provider is configured, consented to and tested (ADR-030).
 
 ## Components
-- **Device adapter** [planned] — `device/`. Picamera2 on Raspberry Pi OS captures a still, uploads to the backend over the LAN, deletes the local file. Must run independently of backend tests; simulator/upload fallback always available.
-- **Backend API** [built: health + recipes] — FastAPI. Validates all inputs with Pydantic, orchestrates adapters, owns all business rules (matching, units, deductions).
-- **Vision adapter** [planned] — interface `recognize(image) -> list[IngredientCandidate]`; implementations: `MockVision` (deterministic, for tests/demo) and one external AI service. Never writes inventory directly.
+- **Camera adapter** [built Nov 25, ADR-032/036] — `backend/app/camera.py` runs the Pi's `rpicam-still` as a subprocess and reads the JPEG from stdout (no file, no Pi Python packages). Enabled only by `SKH_CAMERA=rpicam`; elsewhere it reports "not configured" and the UI offers upload. *(Supersedes the original plan of a separate Picamera2 uploader in `device/`.)* `device/` now holds the Pi deployment files (ADR-031).
+- **Backend API** [built] — FastAPI. Validates all inputs with Pydantic, orchestrates adapters, owns all business rules (matching, units, deductions).
+- **Scans and vision** [partly built, ADR-035] — `backend/app/scans.py`: `run_scan(image, source, provider)` validates the image by signature and size in memory and asks a `VisionProvider` for labels, mapped to catalog ingredients (unmapped kept). `MockVision` [sim, built] returns a fixed demo list for every photo, with no confidence or quantities. A real external AI provider is [planned] and off by default. Neither writes inventory.
 - **Recipe providers** [partial] — `RecipeProvider` interface returning canonical `Recipe` objects. `SeedProvider` (original recipes; currently a plain list in `data.py`), `TheMealDBProvider` [planned]. Providers declare instruction-display permission per recipe.
-- **Ingredient catalog & normalizer** [partial] — canonical ingredient IDs plus aliases; today a 6-entry alias dict in `main.py`.
-- **Unit service** [planned] — canonical units, same-dimension conversions only (mass, volume; count units match identically).
-- **Matcher/ranker** [built, presence-only] — compares confirmed ingredients to recipe ingredients; returns matched, missing, match %, and (planned) quantity checks and ranking reasons.
+- **Ingredient catalog & normalizer** [built, small] — `catalog.py`: 10 ingredients with aliases and staple flags; expansion planned (SKH-30).
+- **Unit service** [built] — `units.py`/`quantities.py`: canonical units, same-dimension conversions only (mass, volume; count units match identically).
+- **Matcher/ranker** [built] — quantity-aware matching with shortfalls, servings scaling and ranking reasons (`matching.py`); top-N and the "can't check" state are planned (SKH-29/30).
 - **Inventory service** [partly built] — deduction preview / apply / undo and low-stock evaluation exist as stateless endpoints over client-supplied inventory (ADR-017, ADR-025). Stored items and the append-only transaction log remain planned with SQLite.
-- **Grocery** [built Nov 15 as browser demo data] — items in versioned localStorage; never mutates inventory implicitly. Duplicate amounts are combined only via `POST /api/quantities/combine`. A server-side grocery service remains planned with SQLite.
-- **Frontend** [built Nov 14: Home, Scan (simulated), My Kitchen, Recipes, Recipe (full view), Cook (guided); Nov 15: Grocery, deduction Review] — React/TS, no router or UI library. Hash routes (`#/scan`, `#/recipe/{id}`, `#/cook/{id}/{step}`). Demo inventory and UI preferences in versioned localStorage (ADR-022). All quantity, matching, scaling and low-stock logic is called from the backend; the browser only formats values. Layout targets 1280×720 and uses CSS container queries so the same breakpoints apply inside the desktop device-preview bezel. `?mode=kiosk` for the Pi (ADR-023).
+- **Grocery** [built Nov 15 as browser demo data] — items in versioned localStorage; never mutates inventory implicitly. Duplicate amounts are combined only via `POST /api/quantities/combine`. Moving purchased items to My Kitchen uses `POST /api/grocery/transfer` (stateless, Nov 25, ADR-034). A server-side grocery service remains planned with SQLite.
+- **Frontend** [built Nov 14: Home, Scan (simulated; photo upload and camera capture with simulated suggestions added Nov 25), My Kitchen, Recipes, Recipe (full view), Cook (guided); Nov 15: Grocery, deduction Review] — React/TS, no router or UI library. Hash routes (`#/scan`, `#/recipe/{id}`, `#/cook/{id}/{step}`). Demo inventory and UI preferences in versioned localStorage (ADR-022). All quantity, matching, scaling and low-stock logic is called from the backend; the browser only formats values. Layout targets 1280×720 and the Pi's 1024×600 (1024×564 app area) and uses CSS container queries so the same breakpoints apply inside the desktop device-preview bezel. `?mode=kiosk` for the Pi (ADR-023).
 
 Schemas for all of the above: [DATA_MODELS.md](DATA_MODELS.md).
 
@@ -85,16 +85,17 @@ Implemented:
 - `GET /api/units` — unit codes + dimension (Nov 14, Phase 3)
 - `POST /api/inventory/stock-status` — derived low-stock status; stateless (Nov 14, Phase 3)
 - `POST /api/deductions/apply`, `POST /api/deductions/undo` — confirmed deduction and exact undo; stateless (Nov 15, ADR-025)
-- `POST /api/quantities/combine` — compatible-only quantity sums for grocery merges and grocery → kitchen moves (Nov 15, ADR-026)
+- `POST /api/quantities/combine` — compatible-only quantity sums for grocery merges (Nov 15, ADR-026)
+- `POST /api/grocery/transfer` — purchased items → My Kitchen plan + resulting inventory; stateless (Nov 25, ADR-034)
+- `POST /api/scans` — photo as the raw request body; validated in memory; simulated suggestions (Nov 25, ADR-035)
+- `POST /api/scans/capture`, `GET /api/camera` — Pi camera capture through the same scan path; camera status (Nov 25, ADR-036)
 
 (`POST /api/deductions/preview` replaced the planned `POST /api/recipes/{id}/deduction-preview` path.)
 
 Planned (shape may change; see DATA_MODELS.md):
 | Method & path | Purpose | Priority |
 |---|---|---|
-| `POST /api/scans` | Create scan from `simulated` list, uploaded image, or Pi capture (multipart, validated) | P0 |
-| `GET /api/scans/{id}` | Candidates and status | P0 |
-| `POST /api/scans/{id}/confirm` | Confirmed ingredients + optional quantities; optionally save to inventory | P0 (save: P1) |
+| `GET /api/scans/{id}`, `POST /api/scans/{id}/confirm` | Stored scan sessions — not needed while scans are stateless and confirmation saves to browser demo inventory; revisit with SQLite | P1 |
 | `GET /api/recipes` (extended) | Matching using inventory or explicit list, filters, ranking reasons | P0/P1 |
 | `GET/POST/PATCH/DELETE /api/inventory[/{id}]` | Inventory items (every change writes a transaction) | P1 |
 | `GET /api/inventory/transactions` | Change history | P1 |

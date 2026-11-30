@@ -64,6 +64,20 @@ Never cut: Pi deployment, the SKH-08 backend and its tests, upload as the camera
 | Structured seed recipes, full recipe view | Done earlier (Week 1). |
 | Pi touchscreen kiosk (W4, SKH-17) | Hardware in hand; app not yet run on the Pi display. |
 
+## Week 3 status (recorded Nov 29, 2026)
+| Planned | Actual status |
+|---|---|
+| M3.0 Scope docs + ADR-030 | Done (Nov 25) — PROJECT_SCOPE v3, ROADMAP v3, BACKLOG v3, ADR-030–032 |
+| M3.1 App deployed on the Pi (SKH-17) | **Done (Nov 25)**: one local process on 127.0.0.1 via a systemd user service; the app opens at login as a maximized window (ADR-033) and survives reboot. Owner touch tests passed for navigation, guided cooking, the grocery list and the on-screen keyboard. **Not yet confirmed by touch:** deduction review → Undo (covered by the automated walkthrough) |
+| M3.2 SKH-08 scan backend + UI | **Done (Nov 25; owner-verified)** — upload with preview, signature/size validation in memory, labelled `MockVision` suggestions into the existing confirmation (ADR-035) |
+| M3.3 SKH-07 camera capture | **Done (Nov 25; owner-verified Nov 29)** — Take photo via `rpicam-still` to stdout through the same scan path (ADR-036); readable close-up of a product label with minor glare |
+| M3.4 Blocking 1024×600 fixes | **Done (Nov 25)**: two issues were found on the device. UI-01: finger swipes didn't scroll. UI-02: no on-screen keyboard. The fixes were touch mouse-emulation off, the keyboard turned on, nested scroll traps removed, a maximized window instead of full screen so the keyboard can show, and dialogs that fit above the keyboard (ADR-033) |
+| M3.5 Docs, ADRs, journal | Done (Nov 29): ADR-033–036; README, BACKLOG, HARDWARE, ARCHITECTURE, device/README and the journal reconciled |
+| Contingency: real vision adapter spike | **Not attempted.** Recognition is still the labelled mock |
+| Unplanned additions | UX-03 grocery → My Kitchen on purchase (SKH-34, ADR-034), requested by the owner after device testing. Voice-hardware research recorded as SKH-33 (no purchase, no code) |
+
+Week 3 hours are tracked in the course labor log. Week 4 should start with the v3 plan above (M4.1 registry first) after the owner reviews this status.
+
 ## Major dependency gates
 - Hardware order: verify stock and delivered price; order early in Week 2 at the latest to allow troubleshooting.
 - Camera smoke test before AI integration.

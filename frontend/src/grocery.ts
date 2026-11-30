@@ -13,7 +13,7 @@ export interface AddResult {
 }
 
 const make = (g: NewGroceryItem, now: string, note: string | null = g.note): GroceryItem =>
-  ({ ...g, quantity: cleanQuantity(g.quantity), note, id: newId(), purchased: false, purchased_at: null, created_at: now, updated_at: now })
+  ({ ...g, quantity: cleanQuantity(g.quantity), note, id: newId(), purchased: false, purchased_at: null, transferred_at: null, created_at: now, updated_at: now })
 
 /**
  * Add items to the list. Duplicates (same ingredient, not yet purchased) are combined only when the

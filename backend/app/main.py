@@ -1,6 +1,8 @@
+import asyncio
+import base64
 from typing import Optional
 
-from fastapi import FastAPI, HTTPException, Query
+from fastapi import Depends, FastAPI, HTTPException, Query, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
@@ -12,6 +14,9 @@ from .deductions import preview_deduction
 from .apply import DeductionInputError, UndoConflictError, apply_deduction, combine_quantities, undo_deduction
 from .inventory import InventoryInputError
 from .matching import match_recipes
+from .transfer import TransferInputError, plan_transfer
+from .scans import MAX_IMAGE_BYTES, ScanInputError, default_provider, run_scan
+from .camera import CameraAdapter, CameraError, camera_from_env
 from .models import (
     DeductionApplyRequest,
     DeductionApplyResponse,
@@ -19,12 +24,16 @@ from .models import (
     DeductionProposal,
     DeductionUndoRequest,
     DeductionUndoResponse,
+    GroceryTransferRequest,
+    GroceryTransferResponse,
     QuantityCombineRequest,
     QuantityCombineResult,
     Ingredient,
     MatchRequest,
     MatchResponse,
     Recipe,
+    CameraStatus,
+    ScanResult,
     StockStatus,
     StockStatusRequest,
     UnitInfo,
@@ -198,6 +207,74 @@ def deductions_undo(request: DeductionUndoRequest):
 def quantities_combine(request: QuantityCombineRequest):
     """For each pair, the sum when both amounts are known and units compatible; otherwise why not."""
     return [combine_quantities(p.existing, p.incoming) for p in request.pairs]
+
+
+@app.post("/api/grocery/transfer", response_model=GroceryTransferResponse)
+def grocery_transfer(request: GroceryTransferRequest):
+    """What moving purchased items into My Kitchen would do, per item, plus the resulting inventory.
+    Stores nothing; the client applies the result only after the user confirms (ADR-011, ADR-034)."""
+    try:
+        return plan_transfer(request)
+    except (InventoryInputError, TransferInputError) as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from None
+
+
+@app.post("/api/scans", response_model=ScanResult)
+async def create_scan(request: Request):
+    """Validate an uploaded photo (raw image bytes as the request body) and return ingredient
+    suggestions. Processed in memory only; nothing is written to disk or kept (ADR-035).
+    In this milestone the suggestions are simulated (MockVision) and do not depend on the photo."""
+    try:
+        content_type = request.headers.get("content-type", "").split(";")[0].strip().lower()
+        if content_type.startswith("multipart/"):
+            raise ScanInputError(415, "Send the image bytes as the request body, not as a form upload.")
+        declared = request.headers.get("content-length", "")
+        if declared.isdigit() and int(declared) > MAX_IMAGE_BYTES:
+            raise ScanInputError(413, f"Photo is too large. The limit is {MAX_IMAGE_BYTES // 1_048_576} MB.")
+        body = bytearray()
+        async for chunk in request.stream():
+            body += chunk
+            if len(body) > MAX_IMAGE_BYTES:   # stop reading early; never buffer an oversized upload
+                raise ScanInputError(413, f"Photo is too large. The limit is {MAX_IMAGE_BYTES // 1_048_576} MB.")
+        return run_scan(bytes(body), "upload", default_provider())
+    except ScanInputError as exc:
+        raise HTTPException(status_code=exc.status, detail=str(exc)) from None
+
+
+# Camera (SKH-07, ADR-032/036). Off unless SKH_CAMERA=rpicam; one capture at a time.
+_CAMERA = camera_from_env()
+_capture_lock = asyncio.Lock()
+
+
+def get_camera() -> CameraAdapter:
+    return _CAMERA
+
+
+@app.get("/api/camera", response_model=CameraStatus)
+async def camera_status(camera: CameraAdapter = Depends(get_camera)):
+    """Whether a camera is set up and detected. Never captures."""
+    if _capture_lock.locked():
+        return CameraStatus(configured=True, available=True, busy=True, message="Taking a photo…")
+    return await camera.status()
+
+
+@app.post("/api/scans/capture", response_model=ScanResult)
+async def capture_scan(camera: CameraAdapter = Depends(get_camera)):
+    """Take a photo with the Pi camera and run it through the same scan path as an upload.
+    The JPEG is read from rpicam-still's stdout and kept in memory only (ADR-035/036)."""
+    if _capture_lock.locked():   # no await between this check and acquiring: overlapping taps are refused
+        raise HTTPException(status_code=409, detail="A photo is already being taken. Wait for it to finish.")
+    async with _capture_lock:
+        try:
+            data = await camera.capture()
+        except CameraError as exc:
+            raise HTTPException(status_code=exc.status, detail=exc.message) from None
+    try:
+        result = run_scan(data, "camera", default_provider())
+    except ScanInputError:
+        raise HTTPException(status_code=502, detail="The camera returned an unusable image. Try again, or choose a photo.") from None
+    result.preview_data_url = f"data:{result.image.media_type};base64,{base64.b64encode(data).decode()}"
+    return result
 
 
 # ------------------------------------------------- built frontend (Pi kiosk, ADR-031)

@@ -16,7 +16,7 @@ import { useStore } from './state'
 
 const MIN_FRAME_WIDTH = 900
 
-/** `?mode=kiosk` is how the Pi's browser launches the app: full screen, no bezel, no preview toggle. */
+/** `?mode=kiosk` is how the Pi's browser launches the app: maximized app window, no bezel, no preview toggle. */
 export const isKiosk = () => new URLSearchParams(window.location.search).get('mode') === 'kiosk'
 
 function screenFor(route: Route) {
@@ -48,6 +48,18 @@ export function App() {
 
   useEffect(() => { mainRef.current?.scrollTo({ top: 0 }) }, [route.name, route.name === 'recipe' ? route.id : ''])
   useEffect(() => { document.documentElement.dataset.display = kiosk ? 'kiosk' : framed ? 'framed' : 'browser' }, [kiosk, framed])
+  // On the Pi the on-screen keyboard (squeekboard) shrinks the window from below; keep the field being typed into visible.
+  useEffect(() => {
+    if (!kiosk) return
+    const onResize = () => {
+      const el = document.activeElement
+      if (el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement) {
+        requestAnimationFrame(() => el.scrollIntoView({ block: 'center' }))
+      }
+    }
+    window.addEventListener('resize', onResize)
+    return () => window.removeEventListener('resize', onResize)
+  }, [kiosk])
 
   const previewControl = kiosk || !wide ? undefined : (
     <button type="button" className="preview-btn" aria-pressed={framed} onClick={() => setPrefs({ devicePreview: !framed })}

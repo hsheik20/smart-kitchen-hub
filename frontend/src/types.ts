@@ -183,12 +183,63 @@ export interface GroceryItem {
   quantity: Quantity             // accuracy "unknown" when no amount was given
   purchased: boolean
   purchased_at: string | null
+  /** Set once the item has been added to My Kitchen (UX-03); it is never added again. */
+  transferred_at: string | null
   source: GrocerySource
   recipe_id: string | null
   recipe_title: string | null
   note: string | null
   created_at: string
   updated_at: string
+}
+
+// ------------------------------------------------------ image scans (SKH-08, ADR-035)
+/** A suggested ingredient: no confidence, no amount. The user confirms everything. */
+export interface ScanCandidate {
+  label: string
+  ingredient_id: string | null
+  display_name: string
+  in_catalog: boolean
+}
+
+export interface ScanResult {
+  scan_id: string
+  source: 'upload' | 'camera'
+  provider: string
+  /** True while recognition is the mock: suggestions do not come from the photo. */
+  simulated: boolean
+  notice: string | null
+  image: { media_type: string; size_bytes: number }
+  candidates: ScanCandidate[]
+  /** Camera captures only: the photo as a data: URL for the preview (never stored). */
+  preview_data_url: string | null
+}
+
+export interface CameraStatus {
+  configured: boolean
+  available: boolean
+  busy: boolean
+  message: string
+}
+
+// -------------------------------------------- grocery → My Kitchen (UX-03, ADR-034)
+export type TransferStatus = 'new' | 'added' | 'restock' | 'conflict' | 'already_transferred'
+
+export interface GroceryTransferLine {
+  grocery_id: string
+  display_name: string
+  status: TransferStatus
+  inventory_item_id: string | null
+  incoming: Quantity
+  before: Quantity | null
+  before_availability: Availability | null
+  after: Quantity | null
+  reason: string
+}
+
+export interface GroceryTransferResponse {
+  inventory: InventoryRecord[]
+  lines: GroceryTransferLine[]
 }
 
 export interface QuantityCombineResult {

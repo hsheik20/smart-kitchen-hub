@@ -44,7 +44,9 @@ ws.addEventListener('message', (ev) => {
   if (m.method === 'Log.entryAdded' && ['error', 'warning'].includes(m.params.entry.level)) {
     const e = m.params.entry
     // 409 from the deliberate undo-conflict check is expected.
-    if (!(e.text.includes('409') && (e.url ?? '').includes('/api/deductions/undo'))) problems.push(`log.${e.level} ${e.text} ${e.url ?? ''}`)
+    // 415 from the deliberate "not a photo" upload check is expected too.
+    const expected = (e.text.includes('409') && (e.url ?? '').includes('/api/deductions/undo')) || (e.text.includes('415') && (e.url ?? '').includes('/api/scans'))
+    if (!expected) problems.push(`log.${e.level} ${e.text} ${e.url ?? ''}`)
   }
 })
 const send = (method, params = {}) => new Promise((resolve, reject) => {
@@ -74,7 +76,7 @@ const HELPERS = `window.__t = {
   inv(name){ const i=this.state().inventory.find(x=>x.display_name.toLowerCase()===name); return i ? (i.availability==='out'?'OUT ':'')+(i.quantity.amount===null?'unknown':i.quantity.amount+' '+i.quantity.unit)+' '+i.quantity.accuracy : 'none' },
   overflow(){ const m=document.querySelector('.main'); return { page: m.scrollHeight>m.clientHeight+1 ? m.scrollHeight+'/'+m.clientHeight : 'fits', hscroll: document.documentElement.scrollWidth>innerWidth,
     inner: [...document.querySelectorAll('.scroll-y, .recipe-view.fit .panel, .cook-main, .cook-side, .sheet-body')].filter(e=>e.scrollHeight>e.clientHeight+1).map(e=>e.className.split(' ')[0]),
-    clipped: [...document.querySelectorAll('.main *:not(.sr-only)')].filter(e=>e.scrollWidth>e.clientWidth+1 && getComputedStyle(e).overflowX!=='visible' && e.clientWidth>0).map(e=>e.className.split(' ')[0]||e.tagName),
+    clipped: [...document.querySelectorAll('.main *:not(.sr-only):not(input[type=file])')].filter(e=>e.scrollWidth>e.clientWidth+1 && getComputedStyle(e).overflowX!=='visible' && e.clientWidth>0).map(e=>e.className.split(' ')[0]||e.tagName),
     offscreen: [...document.querySelectorAll('.main button, .main a.btn')].filter(e=>{const r=e.getBoundingClientRect(), m=document.querySelector('.main').getBoundingClientRect(); return r.width>0 && (r.right>m.right+1 || r.left<m.left-1)}).map(e=>e.textContent.trim().slice(0,20)) } },
   small(){ return [...document.querySelectorAll('button, a.btn, input:not([type=checkbox]), select, .nav a')].filter(e=>{const r=e.getBoundingClientRect(); return r.width>0 && r.height>0 && r.height<44}).map(e=>(e.getAttribute('aria-label')||e.textContent.trim()||e.tagName).slice(0,30)+':'+Math.round(e.getBoundingClientRect().height)) },
 }`
@@ -167,24 +169,37 @@ await check('edit → remove grocery item with confirmation', async () => {
 await check('manual add rice 2 cups (incompatible with kitchen grams)', async () => { await addManual('rice', 'Exact', '2', 'cup'); return ev(`__t.state().groceries.length`) }, (v) => v === 4)
 await shot('05-grocery'); await measure('grocery')
 await check('touch targets ≥44px on grocery', () => ev('__t.small()'), (v) => v.length === 0)
-await check('mark purchased does NOT change inventory', async () => {
+await check('mark purchased offers My Kitchen; "Not now" keeps the purchase and does NOT change inventory', async () => {
   const before = await ev(`JSON.stringify(__t.state().inventory)`)
-  for (const n of ['onion', 'boneless chicken breast', 'rice']) { await ev(`__t.q('[aria-label="Mark purchased: ${n}"]').click()`); await sleep(120) }
-  return [await ev(`__t.state().groceries.filter(g=>g.purchased).length`), before === await ev(`JSON.stringify(__t.state().inventory)`)]
-}, (v) => v[0] === 3 && v[1] === true)
+  const titles = []
+  for (const n of ['onion', 'boneless chicken breast', 'rice']) {
+    await ev(`__t.q('[aria-label="Mark purchased: ${n}"]').click()`); await sleep(200)
+    titles.push(await ev(`__t.q('.sheet-head h2').textContent.trim()`))
+    if (n === 'onion') await shot('06a-offer-sheet')
+    await ev(`__t.click('Not now','.sheet-foot button')`); await sleep(150)
+  }
+  return [await ev(`__t.state().groceries.filter(g=>g.purchased).length`), before === await ev(`JSON.stringify(__t.state().inventory)`), titles]
+}, (v) => v[0] === 3 && v[1] === true && v[2].every((t) => t.startsWith('Add ') && t.endsWith('to My Kitchen?')))
 await check('purchased state persists after refresh', async () => { await load('#/grocery'); return ev(`__t.all('.grocery-row.is-bought').length`) }, (v) => v === 3)
 await shot('06-grocery-purchased')
 await check('move to My Kitchen: review shows add / new / conflict', async () => {
-  await ev(`__t.click('Move to My Kitchen')`); await sleep(300)
+  await ev(`__t.click('Add to My Kitchen…')`); await sleep(300)
   await shot('07-move-step1')
   await ev(`__t.click('Review','.sheet-foot button')`); await sleep(700)
   await shot('08-move-step2')
   return ev(`__t.all('.move-list li').map(li=>li.textContent.replace(/\\s+/g,' ').trim().slice(0,80))`)
 }, (v) => v.some((t) => t.includes('253.592 g') === false && t.includes('753.592 g')) && v.some((t) => t.includes('New in My Kitchen')) && v.some((t) => t.includes("Units can't be combined")))
-await check('confirm move: kitchen updated, conflict kept kitchen amount, list cleared', async () => {
-  await ev(`__t.click('Move 3 to My Kitchen','.sheet-foot button')`); await sleep(400)
-  return [await ev(`__t.inv('chicken')`), await ev(`__t.inv('onion')`), await ev(`__t.inv('rice')`), await ev(`__t.state().groceries.length`)]
-}, (v) => v[0] === '753.592 g exact' && v[1] === '1 each exact' && v[2] === '1 kg estimated' && v[3] === 1)
+await check('confirm move: kitchen updated, conflict kept kitchen amount, items stay in Purchased marked "In My Kitchen"', async () => {
+  await ev(`__t.click('Add to My Kitchen','.sheet-foot button')`); await sleep(700)
+  return [await ev(`__t.inv('chicken')`), await ev(`__t.inv('onion')`), await ev(`__t.inv('rice')`), await ev(`__t.state().groceries.length`),
+    await ev(`__t.state().groceries.filter(g=>g.transferred_at).length`), await ev(`__t.all('.grocery-row .badge-sage').length`), await ev(`__t.all('.move-bar').length`)]
+}, (v) => v[0] === '753.592 g exact' && v[1] === '1 each exact' && v[2] === '1 kg estimated' && v[3] === 4 && v[4] === 3 && v[5] === 3 && v[6] === 0)
+await shot('08a-grocery-in-kitchen')
+await check('tapping a transferred item again cannot add it twice', async () => {
+  const before = await ev(`JSON.stringify(__t.state().inventory)`)
+  const btn = await ev(`(()=>{const b=__t.q('[aria-label="onion: purchased and added to My Kitchen"]'); b.click(); return b.disabled})()`); await sleep(200)
+  return [btn, before === await ev(`JSON.stringify(__t.state().inventory)`), await ev(`__t.all('.sheet').length`)]
+}, (v) => v[0] === true && v[1] === true && v[2] === 0)
 
 // ---------------------------------------------------------------- 3. cook → review → confirm → undo
 await check('guided cooking to finish offers review', async () => {
@@ -245,6 +260,52 @@ await viewport(390, 844, true)
 await load('#/grocery'); await shot('15-phone-grocery'); await measure('phone-grocery')
 await load('#/review/chicken-rice-bowl'); await shot('16-phone-review'); await measure('phone-review')
 await load('#/'); await shot('17-phone-home')
+await viewport(1280, 720)
+
+// ---------------------------------------------------------------- 4b. photo scan (simulated suggestions, M3.2) at the Pi's size
+const GOOD = join(OUT, 'scan-test.png'), BAD = join(OUT, 'not-a-photo.jpg')
+writeFileSync(GOOD, Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64'))
+writeFileSync(BAD, 'this is a text file with a .jpg name, not a photo')
+const setFile = async (path) => {
+  const { root } = await send('DOM.getDocument')
+  const { nodeId } = await send('DOM.querySelector', { nodeId: root.nodeId, selector: 'input[type=file]' })
+  await send('DOM.setFileInputFiles', { nodeId, files: [path] }); await sleep(900)
+}
+await viewport(1024, 564)
+await load('?mode=kiosk#/scan')
+await check('photo mode: labelled simulated', async () => {
+  await ev(`__t.click('From a photo','.segmented button')`); await sleep(200)
+  return [await ev(`__t.q('.banner-demo').textContent`), await ev(`__t.q('.scan-photo .badge-demo').textContent`)]
+}, (v) => v[0].includes('not analysed') && v[0].includes('fixed demo list') && v[1].includes('Simulated recognition'))
+await check('photo: no camera on this machine → upload offered, no Take photo button', async () => {
+  await sleep(400)
+  return [await ev(`__t.q('.camera-note').textContent`), await ev(`__t.all('.scan-photo button').some(b=>b.textContent.includes('Take photo'))`)]
+}, (v) => v[0].includes('No camera is set up') && v[1] === false)
+await check('photo: fake .jpg rejected by the server (415), nothing suggested', async () => {
+  await setFile(BAD)
+  return [await ev(`__t.q('.scan-photo .field-error').textContent`), await ev(`__t.all('.photo-frame img').length`), await ev(`__t.all('.chip-list li').length`)]
+}, (v) => v[0].includes('JPEG, PNG or WebP') && v[1] === 0 && v[2] === 0)
+await check('photo: preview + simulated suggestions in Selected (unmapped kept)', async () => {
+  await setFile(GOOD)
+  return [await ev(`__t.q('.photo-frame img').naturalWidth`), await ev(`__t.q('.sim-results').textContent`),
+    await ev(`__t.all('.chip-list li').map(li=>li.textContent.replace(/\s+/g,' ').trim())`)]
+}, (v) => v[0] === 1 && v[1].includes('SIMULATED RESULTS') && v[2].join('|') === 'chickendemo|zucchinidemo|ricedemo|bell pepperdemonot in catalog')
+await shot('19-photo-scan'); await measure('photo-scan')
+await check('touch targets ≥44px on photo scan', () => ev('__t.small()'), (v) => v.length === 0)
+await check('photo: correct suggestions (remove zucchini, add onion), set amounts, save', async () => {
+  const zucchiniBefore = await ev(`__t.inv('zucchini')`), riceBefore = await ev(`__t.inv('rice')`)
+  await ev(`__t.q('[aria-label="Remove zucchini"]').click()`); await sleep(100)
+  await ev(`__t.set(__t.q('#typed'), 'onion')`); await sleep(80); await ev(`__t.click('Add','form button')`); await sleep(150)
+  await ev(`__t.click('Next: verify amounts')`); await sleep(300)
+  const badges = await ev(`__t.all('.verify-row .badge-demo').length`)
+  await ev(`__t.byText('Exact', '.segmented button', __t.row('chicken')).click()`); await sleep(60)
+  await ev(`__t.set(__t.row('chicken').querySelector('input'), '300')`); await ev(`__t.set(__t.row('chicken').querySelector('select'), 'g')`)
+  await shot('20-photo-verify'); await measure('photo-verify')
+  await ev(`__t.click('Save','.action-bar button')`); await sleep(300)
+  const raw = await ev(`localStorage.getItem('skh.state')`)
+  return [badges, await ev(`__t.inv('chicken')`), await ev(`__t.inv('onion')`), await ev(`__t.inv('bell pepper')`), zucchiniBefore === await ev(`__t.inv('zucchini')`) && riceBefore === await ev(`__t.inv('rice')`) && !riceBefore.startsWith('unknown'),
+    /blob:|data:image|scan-test/.test(raw), await ev(`__t.q('.scan-saved').textContent`)]
+}, (v) => v[0] === 3 && v[1] === '300 g exact' && v[2] === 'unknown unknown' && v[3] === 'unknown unknown' && v[4] === true && v[5] === false && v[6].includes('simulated'))
 await viewport(1280, 720)
 
 // ---------------------------------------------------------------- 5. reset + storage migration

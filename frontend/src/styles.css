@@ -164,10 +164,10 @@ input[type="checkbox"] { width: 26px; height: 26px; accent-color: var(--olive); 
 .empty-icon { width: 76px; height: 76px; border-radius: 24px; background: var(--sage-soft); color: var(--olive); display: grid; place-items: center; }
 .empty p { max-width: 440px; color: var(--muted); }
 
-.sheet-backdrop { position: fixed; inset: 0; background: rgb(30 31 25 / 45%); display: grid; place-items: center; padding: 20px; z-index: 50; }
+.sheet-backdrop { position: fixed; inset: 0; background: rgb(30 31 25 / 45%); display: grid; place-items: center; padding: 20px; z-index: 50; grid-template-rows: minmax(0, 100%); }
 .sheet { background: var(--surface); border-radius: 22px; width: min(760px, 100%); max-height: 100%; display: flex; flex-direction: column; box-shadow: 0 24px 60px rgb(0 0 0 / 25%); }
 .sheet-head { display: flex; align-items: center; justify-content: space-between; padding: 16px 20px 8px 24px; }
-.sheet-body { padding: 8px 24px 16px; overflow-y: auto; }
+.sheet-body { padding: 8px 24px 16px; overflow-y: auto; min-height: 0; }
 .sheet-foot { display: flex; gap: 10px; align-items: center; padding: 14px 20px; border-top: 1px solid var(--line); }
 .form-grid { display: grid; grid-template-columns: 1fr auto; gap: 16px 20px; }
 .field { display: flex; flex-direction: column; gap: 6px; }
@@ -217,13 +217,28 @@ input[type="checkbox"] { width: 26px; height: 26px; accent-color: var(--olive); 
 .ing-check { position: absolute; top: 8px; right: 8px; width: 28px; height: 28px; border-radius: 50%; display: grid; place-items: center; background: var(--cream-2); color: var(--muted); }
 .ing-tile.on { border-color: var(--olive-2); background: var(--sage-soft); }
 .ing-tile.on .ing-check { background: var(--olive); color: var(--olive-ink); }
+.scan-photo { display: flex; flex-direction: column; gap: 14px; }
+.photo-row { display: grid; grid-template-columns: minmax(0, 260px) minmax(0, 1fr); gap: 16px; align-items: start; }
+.photo-frame { aspect-ratio: 4 / 3; border-radius: 16px; border: 1px solid var(--line); background: var(--surface-2); display: grid; place-items: center; overflow: hidden; text-align: center; }
+.photo-frame img { width: 100%; height: 100%; object-fit: contain; display: block; }
+.photo-side { display: flex; flex-direction: column; gap: 10px; align-items: flex-start; min-width: 0; }
+.photo-side small { overflow-wrap: anywhere; }
+.file-btn { position: relative; max-width: 100%; white-space: normal; }
+.file-btn input { position: absolute; width: 1px; height: 1px; opacity: 0; pointer-events: none; }
+.file-btn:focus-within { outline: 3px solid var(--sage); outline-offset: 2px; }
+.file-btn.is-busy { opacity: .45; pointer-events: none; }
+.camera-note { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.camera-note .btn { min-height: 44px; }
+.sim-results { display: flex; flex-direction: column; gap: 4px; padding: 10px 14px; border-radius: 12px; background: var(--demo-soft); color: var(--demo); }
 .typed-add { display: flex; align-items: center; gap: 10px; }
 .typed-add label { font-weight: 650; white-space: nowrap; }
 .scan-selected { display: flex; flex-direction: column; gap: 12px; }
 .scan-selected .count { display: inline-grid; place-items: center; min-width: 30px; height: 30px; border-radius: 99px; background: var(--olive); color: var(--olive-ink); font-size: .9rem; margin-left: 6px; }
 .chip-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; overflow-y: auto; flex: 1; }
 .chip-list li { display: flex; align-items: center; gap: 8px; padding-left: 12px; border-radius: 12px; background: var(--surface-2); }
-.chip-list li > span:first-child { flex: 1; font-weight: 600; text-transform: capitalize; }
+.chip-list li > span:first-child { flex: 1; min-width: 0; font-weight: 600; text-transform: capitalize; }
+.chip-name { display: flex; flex-direction: column; align-items: flex-start; gap: 3px; padding: 6px 0; }
+.chip-badges { display: flex; flex-wrap: wrap; gap: 4px; text-transform: none; }
 .scan-verify { display: flex; flex-direction: column; flex: 1; min-height: 0; }
 .verify-list { list-style: none; margin: 0; padding: 0; overflow-y: auto; flex: 1; }
 .verify-row { display: grid; grid-template-columns: 220px 1fr auto; align-items: center; gap: 16px; padding: 12px 0; border-top: 1px solid var(--line); }
@@ -339,6 +354,7 @@ input[type="checkbox"] { width: 26px; height: 26px; accent-color: var(--olive); 
   .scroll-y { overflow: visible; }
   .scan-verify, .scan-choose { flex: none; }
   .scan-choose, .recipes-layout { grid-template-columns: 1fr; }
+  .photo-row { grid-template-columns: 1fr; }
   .filters { position: static; display: grid; grid-template-columns: 1fr 1fr; }
   .filters .filter:last-child { grid-column: 1 / -1; }
   .ingredient-grid { grid-template-columns: repeat(3, 1fr); }
@@ -448,4 +464,10 @@ input[type="checkbox"] { width: 26px; height: 26px; accent-color: var(--olive); 
 
 .recipe-card-foot .btn { padding: 0 14px; }
 .results.scroll-y { overflow-x: hidden; }
-@container app (max-width: 1100px) { .recipe-grid { grid-template-columns: minmax(0, 1fr); } }
+@container app (max-width: 1100px) {
+  .recipe-grid { grid-template-columns: minmax(0, 1fr); }
+  /* UI-01: at this width the page (.main) scrolls (.fit is height: auto), so inner .scroll-y
+     panels must not be scroll containers — with overscroll-behavior: contain they swallowed
+     touch swipes (recipe cards, grocery lists) without scrolling anything. */
+  .scroll-y, .results.scroll-y { overflow: visible; }
+}
