@@ -50,9 +50,10 @@ def _record_key(rec: InventoryRecord) -> str:
 
 
 def plan_transfer(request: GroceryTransferRequest) -> GroceryTransferResponse:
-    resolve_inventory(request.inventory)  # same validation as matching: no duplicate ingredients, known ids
+    resolved = resolve_inventory(request.inventory)  # same validation as matching: no duplicate ids, known ids
     records = list(request.inventory)
-    index = {_record_key(r): i for i, r in enumerate(records)}
+    # Items kept separate from the catalog (ADR-039) are keyed by name only, like any unmapped item.
+    index = {(_record_key(r) if r.link_to_catalog else f"name:{clean_text(r.display_name)}"): i for i, r in enumerate(records)}
     seen_grocery: set[str] = set()
     lines: list[GroceryTransferLine] = []
 
@@ -69,6 +70,10 @@ def plan_transfer(request: GroceryTransferRequest) -> GroceryTransferResponse:
 
         key = _key_for(item.ingredient_id, item.display_name)
         ingredient_id = key if key in BY_ID else None
+        if key in resolved.conflicts:
+            names = ", ".join(f"“{r.display_name}”" for r in resolved.conflicts[key])
+            raise TransferInputError(f"Several items in My Kitchen count as {BY_ID[key].name} ({names}). "
+                                     "Choose how to keep them in My Kitchen first, then move this item.")
         pos = index.get(key)
 
         if pos is None:

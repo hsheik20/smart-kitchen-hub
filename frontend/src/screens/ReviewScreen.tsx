@@ -179,6 +179,8 @@ function SkipReason({ line: l, assumed }: { line: DeductionLine; assumed: boolea
       return <span><Badge tone="sage">Recipe amount not stated</Badge> <span className="muted small">“{l.required.display_text ?? 'not stated'}” — not deducted</span></span>
     case 'skip_inventory_amount_unknown':
       return <span><Badge tone="sage">Kitchen amount unknown</Badge> <span className="muted small">needs {formatRecipeAmount(l.required)}; update it by hand if you like</span></span>
+    case 'skip_inventory_conflict':
+      return <span><Badge tone="warn" icon="alert">Needs a choice in My Kitchen</Badge> <span className="muted small">several items count as this ingredient — not deducted</span></span>
     case 'skip_incompatible_units':
       return <span><Badge tone="warn">Units can't be compared</Badge> <span className="muted small">recipe {formatAmount(l.required)} vs kitchen {formatAmount(l.on_hand)}</span></span>
     default:

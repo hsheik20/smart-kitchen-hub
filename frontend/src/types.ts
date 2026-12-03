@@ -34,6 +34,8 @@ export interface InventoryItem {
   low_stock_threshold: Quantity | null
   created_at: string
   updated_at: string
+  /** The user chose to keep this item separate from the catalog (resolving a conflict, ADR-039). */
+  unlinked?: boolean
 }
 
 export interface InventoryRecord {
@@ -43,6 +45,15 @@ export interface InventoryRecord {
   availability: Availability
   quantity: Quantity
   low_stock_threshold: Quantity | null
+  link_to_catalog?: boolean
+}
+
+/** Several kitchen items that now count as one catalog ingredient (saved before the catalog grew, ADR-039). */
+export interface InventoryConflict {
+  ingredient_id: string
+  ingredient_name: string
+  item_ids: (string | null)[]
+  display_names: string[]
 }
 
 export type CheckStatus =
@@ -53,6 +64,7 @@ export type CheckStatus =
   | 'assumed_staple'
   | 'missing'
   | 'optional_missing'
+  | 'cant_check'          // not in the ingredient catalog: unknown, never counted as missing (M4.2)
 
 export interface IngredientCheck {
   ingredient_id: string | null
@@ -82,7 +94,11 @@ export interface RecipeMatch {
   servings_requested: number | null
   scale_factor: string | null
   checks: IngredientCheck[]
-  match_pct: number
+  match_pct: number | null   // over checkable required ingredients; null when none can be checked
+  required_count: number
+  checkable_count: number
+  cant_check: string[]
+  optional_cant_check: string[]
   missing: string[]
   shortages: string[]
   cannot_compare: string[]
@@ -94,6 +110,7 @@ export interface RecipeMatch {
 export interface MatchResponse {
   matches: RecipeMatch[]
   unmapped_inventory: string[]
+  inventory_conflicts: InventoryConflict[]
   assume_staples: boolean
   data_note: string
 }
@@ -269,7 +286,7 @@ export interface QuantityCombineResult {
 export type DeductionStatus =
   | 'will_deduct' | 'will_deduct_to_zero'
   | 'skip_recipe_amount_unknown' | 'skip_inventory_amount_unknown'
-  | 'skip_incompatible_units' | 'skip_not_in_inventory'
+  | 'skip_incompatible_units' | 'skip_not_in_inventory' | 'skip_inventory_conflict'
 
 export interface DeductionLine {
   ingredient_id: string | null
@@ -292,6 +309,7 @@ export interface DeductionProposal {
   scale_factor: string | null
   lines: DeductionLine[]
   unmapped_inventory: string[]
+  inventory_conflicts: InventoryConflict[]
   warnings: string[]
   created_at: string
 }

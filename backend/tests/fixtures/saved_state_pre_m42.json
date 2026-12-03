@@ -1,0 +1,30 @@
+{
+  "_comment": "Synthetic test fixture shaped exactly like the browser's saved demo data (localStorage 'skh.state', version 2) before the M4.2 catalog expansion. Names were unmapped when saved, so ingredient_id is null. Not real user data.",
+  "version": 2,
+  "inventory": [
+    {"id": "7f1c2a9e-0001-4c1e-9a10-000000000001", "ingredient_id": "water", "display_name": "water", "availability": "available",
+     "quantity": {"amount": "2", "unit": "l", "accuracy": "estimated"}, "low_stock_threshold": null,
+     "created_at": "2026-11-25T18:02:11.000Z", "updated_at": "2026-11-25T18:02:11.000Z"},
+    {"id": "7f1c2a9e-0002-4c1e-9a10-000000000002", "ingredient_id": null, "display_name": "purified water", "availability": "available",
+     "quantity": {"amount": null, "unit": null, "accuracy": "unknown"}, "low_stock_threshold": null,
+     "created_at": "2026-11-29T20:14:05.000Z", "updated_at": "2026-11-29T20:14:05.000Z"},
+    {"id": "7f1c2a9e-0003-4c1e-9a10-000000000003", "ingredient_id": null, "display_name": "banana", "availability": "available",
+     "quantity": {"amount": "3", "unit": "each", "accuracy": "exact"}, "low_stock_threshold": null,
+     "created_at": "2026-11-29T20:20:40.000Z", "updated_at": "2026-11-29T20:20:40.000Z"},
+    {"id": "7f1c2a9e-0004-4c1e-9a10-000000000004", "ingredient_id": null, "display_name": "bananas", "availability": "available",
+     "quantity": {"amount": "500", "unit": "g", "accuracy": "estimated"}, "low_stock_threshold": null,
+     "created_at": "2026-11-29T20:21:02.000Z", "updated_at": "2026-11-29T20:21:02.000Z"},
+    {"id": "7f1c2a9e-0005-4c1e-9a10-000000000005", "ingredient_id": null, "display_name": "orange", "availability": "available",
+     "quantity": {"amount": "2", "unit": "each", "accuracy": "exact"}, "low_stock_threshold": null,
+     "created_at": "2026-11-29T20:25:13.000Z", "updated_at": "2026-11-29T20:25:13.000Z"},
+    {"id": "7f1c2a9e-0006-4c1e-9a10-000000000006", "ingredient_id": "zucchini", "display_name": "zucchini", "availability": "available",
+     "quantity": {"amount": "2", "unit": "each", "accuracy": "exact"}, "low_stock_threshold": null,
+     "created_at": "2026-11-25T18:02:11.000Z", "updated_at": "2026-11-25T18:02:11.000Z"},
+    {"id": "7f1c2a9e-0007-4c1e-9a10-000000000007", "ingredient_id": null, "display_name": "tofu", "availability": "available",
+     "quantity": {"amount": null, "unit": null, "accuracy": "unknown"}, "low_stock_threshold": null,
+     "created_at": "2026-11-25T18:05:00.000Z", "updated_at": "2026-11-25T18:05:00.000Z"}
+  ],
+  "groceries": [],
+  "lastDeduction": null,
+  "prefs": {"devicePreview": false, "servings": 2, "maxMinutes": null, "assumeStaples": false, "lastCooking": null}
+}

@@ -168,6 +168,27 @@ class InventoryRecord(BaseModel):
     quantity: Quantity = Field(default_factory=Quantity.unknown)
     low_stock_threshold: Optional[Quantity] = None   # user-set; used only by stock status
     location: Optional[str] = Field(default=None, max_length=40)
+    # False when the user chose to keep this item separate from the catalog (resolving an
+    # inventory conflict, ADR-039): its name is then never looked up, so it never matches recipes.
+    link_to_catalog: bool = True
+
+    @model_validator(mode="after")
+    def _unlinked_has_no_id(self) -> "InventoryRecord":
+        if not self.link_to_catalog and self.ingredient_id is not None:
+            raise ValueError("an item kept separate from the catalog (link_to_catalog=false) cannot have an ingredient_id")
+        return self
+
+
+class InventoryConflict(BaseModel):
+    """Two or more inventory items that now resolve to the same catalog ingredient (ADR-039).
+
+    Happens to data saved before the catalog grew, e.g. "purified water" (saved as unmapped)
+    next to "water". Nothing is merged or chosen automatically: the user resolves it.
+    """
+    ingredient_id: str
+    ingredient_name: str
+    item_ids: list[Optional[str]]
+    display_names: list[str]
 
 
 # ------------------------------------------------------------------ matching
@@ -179,6 +200,7 @@ CheckStatus = Literal[
     "assumed_staple",          # not in inventory; staple assumed on hand by request (ADR-018)
     "missing",
     "optional_missing",
+    "cant_check",              # not in the ingredient catalog and no inventory item with the same name (M4.2)
 ]
 
 
@@ -202,7 +224,11 @@ class RecipeMatch(BaseModel):
     servings_requested: Optional[int] = None
     scale_factor: Optional[Decimal] = None  # None => amounts as written
     checks: list[IngredientCheck]
-    match_pct: int                          # presence-based, required ingredients only
+    match_pct: Optional[int]                # presence-based, over *checkable* required ingredients; None if none are checkable
+    required_count: int = 0                 # required (non-optional) ingredient lines
+    checkable_count: int = 0                # required lines the hub could check (all except cant_check)
+    cant_check: list[str] = []              # required, not in the catalog: never counted as missing (M4.2)
+    optional_cant_check: list[str] = []     # optional lines not in the catalog: shown only, never counted
     missing: list[str]                      # required ingredients not on hand
     shortages: list[str]                    # on hand but less than required
     cannot_compare: list[str]               # on hand, amount unknown or units incompatible
@@ -223,6 +249,7 @@ class MatchRequest(BaseModel):
 class MatchResponse(BaseModel):
     matches: list[RecipeMatch]
     unmapped_inventory: list[str]   # inventory names not in the catalog; kept, never dropped
+    inventory_conflicts: list[InventoryConflict] = []   # ADR-039; empty unless old saved data needs a choice
     assume_staples: bool
     data_note: str
 
@@ -235,6 +262,7 @@ class DeductionLineStatus(str, Enum):
     SKIP_INVENTORY_AMOUNT_UNKNOWN = "skip_inventory_amount_unknown"
     SKIP_INCOMPATIBLE_UNITS = "skip_incompatible_units"
     SKIP_NOT_IN_INVENTORY = "skip_not_in_inventory"
+    SKIP_INVENTORY_CONFLICT = "skip_inventory_conflict"   # several kitchen items count as this ingredient (ADR-039)
 
 
 class DeductionLine(BaseModel):
@@ -266,6 +294,7 @@ class DeductionProposal(BaseModel):
     scale_factor: Optional[Decimal]
     lines: list[DeductionLine]
     unmapped_inventory: list[str] = []
+    inventory_conflicts: list[InventoryConflict] = []
     warnings: list[str] = []
     created_at: datetime
 

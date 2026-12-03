@@ -29,5 +29,6 @@ export function CheckBadge({ check }: { check: IngredientCheck | undefined }) {
     case 'assumed_staple': return <Badge tone="neutral">Assumed staple</Badge>
     case 'missing': return <Badge tone="danger">Missing</Badge>
     case 'optional_missing': return null
+    case 'cant_check': return <Badge tone="neutral">Can’t check · not in catalog</Badge>
   }
 }

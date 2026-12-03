@@ -5,7 +5,7 @@
 **Implemented deviations from the proposal below** (see ADR-016–020):
 - `RecipeSource.is_sample_data: bool` marks the project's original sample recipes.
 - `IngredientCheck` adds `optional` and a status `assumed_staple` (opt-in, presence-only; ADR-018).
-- `RecipeMatch` adds `is_sample_data`, `servings_requested`, `scale_factor`, and summary lists `missing`, `shortages`, `cannot_compare`, `assumed_staples`. `match_pct` counts required (non-optional) ingredients only.
+- `RecipeMatch` adds `is_sample_data`, `servings_requested`, `scale_factor`, and summary lists `missing`, `shortages`, `cannot_compare`, `assumed_staples`. `match_pct` counts required (non-optional) ingredients only. *(Dec 3, ADR-038: it counts checkable required ingredients only and is `null` when none are checkable; `RecipeMatch` also has `required_count`, `checkable_count` and `cant_check`, and `IngredientCheck.status` can be `cant_check`. ADR-039: `InventoryRecord.link_to_catalog` (default true; false = kept separate by the user, never looked up, no ingredient_id allowed); `RecipeMatch.optional_cant_check`; `MatchResponse` and `DeductionProposal` list `inventory_conflicts` (`InventoryConflict {ingredient_id, ingredient_name, item_ids, display_names}`); deduction status `skip_inventory_conflict`.)*
 - `InventoryRecord` (request-only, no timestamps) stands in for `InventoryItem` until SQLite (ADR-017). Its `quantity` defaults to unknown, never zero. It has an optional `low_stock_threshold` (added Nov 14, Phase 3), used only by `POST /api/inventory/stock-status`, which returns derived `StockStatus {id, display_name, status: out|low|ok|unknown, reason}`.
 - The frontend's demo `InventoryItem` (browser localStorage, ADR-022) adds `id`, `created_at`, `updated_at` and is sent to the API without them.
 - Nov 15 (ADR-025–027): `DeductionApplyRequest {recipe_id, servings_cooked, inventory, include}` → `DeductionApplyResponse {inventory, batch, applied, not_applied}`; `DeductionBatch {id, recipe_id, servings_cooked, lines[{inventory_item_id, ingredient_id, display_name, before, after}], created_at}` where `before`/`after` are `QuantityState {quantity, availability}` snapshots (stand-in for §5 transactions until SQLite). Used-up items get `availability: out` and an unknown quantity with `display_text: "used up"`. `QuantityCombineResult {combinable, result, reason}`.
@@ -72,7 +72,7 @@ class Ingredient(BaseModel):
     default_unit: str | None = None
     is_staple: bool = False       # salt, oil, water — see open question on match %
 ```
-Normalization (lowercase, collapse whitespace, alias lookup) maps any text to an `id` deterministically. Unmapped text is kept as a free-text name and flagged; it is never silently dropped.
+Normalization (lowercase, collapse whitespace, alias lookup) maps any text to an `id` deterministically. Unmapped text is kept as a free-text name and flagged; it is never silently dropped. *(Dec 3, ADR-038: 30 ingredients; one plural fallback that maps only when the singular is exactly a known name or alias.)*
 
 ## 3. Recipes
 
@@ -144,6 +144,7 @@ class IngredientCheck(BaseModel):
         "have_incompatible_unit",
         "missing",
         "optional_missing",
+        "cant_check",           # implemented Dec 3 (ADR-038): not in the catalog, no same-name inventory item
     ]
     required: Quantity
     on_hand: Quantity | None = None
@@ -156,7 +157,10 @@ class RecipeMatch(BaseModel):
     total_minutes: int | None
     servings: int | None
     checks: list[IngredientCheck]
-    match_pct: int                      # presence-based, deterministic
+    match_pct: int | None               # presence-based over checkable required ingredients; None if none checkable (ADR-038)
+    required_count: int                 # implemented Dec 3
+    checkable_count: int                # implemented Dec 3
+    cant_check: list[str]               # implemented Dec 3; never counted as missing
     rank_reasons: list[str]             # e.g. "all required ingredients on hand", "fits 45-min limit"
     rating: RecipeRating | None = None
 ```

@@ -2,6 +2,13 @@
 
 Presence-based `match_pct` is the primary ranking signal; quantity checks are
 reported per ingredient. No AI is involved.
+
+"Can't check" (M4.2, ADR-038): a recipe ingredient with no catalog id can only be
+checked against an inventory item with exactly the same name. Without one, the hub
+cannot tell whether the user has it, so it is reported as `cant_check`, is never
+counted as missing, and is left out of `match_pct`. Recipes are ranked by how much
+of them could be checked first (see `coverage_group`), so a high percentage over
+very few checkable ingredients can't outrank a well-checked recipe.
 """
 from __future__ import annotations
 
@@ -46,6 +53,16 @@ def check_ingredient(
     rec = inventory.find(ing)
     base = {"ingredient_id": ing.ingredient_id, "display_name": ing.display_name, "optional": ing.optional, "required": required}
 
+    conflict = inventory.conflict_for(ing)
+    if conflict is not None:
+        # Several kitchen items count as this ingredient (ADR-039): presence is known, but no single
+        # amount can be compared until the user resolves it in My Kitchen.
+        if any(r.availability != Availability.OUT for r in conflict):
+            return IngredientCheck(**base, status="have_unknown_amount")
+        return IngredientCheck(**base, status="optional_missing" if ing.optional else "missing")
+    if rec is None and ing.ingredient_id is None:
+        # Not in the catalog and nothing in the inventory by that exact name: unknown, not missing.
+        return IngredientCheck(**base, status="cant_check")
     if rec is None or rec.availability == Availability.OUT:
         if ing.optional:
             return IngredientCheck(**base, status="optional_missing")
@@ -65,11 +82,19 @@ def check_ingredient(
     return IngredientCheck(**base, status="have_insufficient", on_hand=on_hand, shortfall=short)
 
 
-def _pct(part: int, whole: int) -> int:
-    """Integer percentage, rounded half up."""
+def _pct(part: int, whole: int) -> Optional[int]:
+    """Integer percentage, rounded half up; None when there is nothing to measure."""
     if whole == 0:
-        return 100
+        return None
     return (part * 200 + whole) // (2 * whole)
+
+
+def coverage_group(checkable: int, required: int) -> int:
+    """0: at least half of the required ingredients can be checked (or there are none to check);
+    1: fewer than half (low coverage); 2: none of them can be checked."""
+    if required == 0 or checkable * 2 >= required:
+        return 0
+    return 1 if checkable > 0 else 2
 
 
 def match_recipe(
@@ -84,6 +109,8 @@ def match_recipe(
     checks = [check_ingredient(i, inventory, factor, assume_staples) for i in recipe.ingredients]
     required = [c for c in checks if not c.optional]
 
+    cant = [c.display_name for c in required if c.status == "cant_check"]
+    checkable = len(required) - len(cant)
     missing = [c.display_name for c in required if c.status == "missing"]
     shortages = [c.display_name for c in required if c.status == "have_insufficient"]
     cannot = [c.display_name for c in required if c.status in ("have_unknown_amount", "have_incompatible_unit")]
@@ -91,15 +118,23 @@ def match_recipe(
     present = sum(1 for c in required if c.status in PRESENT)
 
     reasons: list[str] = []
-    if not missing:
-        reasons.append("All required ingredients on hand" + (" (some assumed staples)" if assumed else ""))
+    if required and checkable == 0:
+        reasons.append("None of the required ingredients can be checked (not in the ingredient catalog); ranked last")
+    elif not missing:
+        reasons.append(("All checkable ingredients on hand" if cant else "All required ingredients on hand")
+                       + (" (some assumed staples)" if assumed else ""))
     else:
         reasons.append(f"Missing {len(missing)} required: {', '.join(missing)}")
+    if cant:
+        reasons.append(f"Can't check {len(cant)} of {len(required)} (not in the ingredient catalog): {', '.join(cant)}")
+    if coverage_group(checkable, len(required)) == 1:
+        reasons.append(f"Only {checkable} of {len(required)} required ingredients can be checked; "
+                       "ranked after recipes that can be checked more fully")
     if shortages:
         reasons.append(f"Not enough: {', '.join(shortages)}")
     if cannot:
         reasons.append(f"Amount not compared (unknown amount or incompatible units): {', '.join(cannot)}")
-    if not missing and not shortages and not cannot and not assumed:
+    if checkable and not missing and not shortages and not cannot and not assumed and not cant:
         reasons.append("Enough of every required ingredient")
     if assumed:
         reasons.append(f"Assumed pantry staples (not in inventory): {', '.join(assumed)}")
@@ -108,6 +143,9 @@ def match_recipe(
             reasons.append("Total time unknown; not filtered by time limit")
         else:
             reasons.append(f"Fits {max_minutes}-min limit ({recipe.total_minutes} min)")
+    conflicted = [c.display_name for c in required if inventory.conflict_for_id(c.ingredient_id)]
+    if conflicted:
+        reasons.append(f"Needs a choice in My Kitchen (several items count as the same ingredient): {', '.join(conflicted)}")
     if servings is not None and factor is None:
         reasons.append("Recipe servings unknown; amounts shown as written")
     if recipe.source.is_sample_data:
@@ -123,7 +161,11 @@ def match_recipe(
         servings_requested=servings,
         scale_factor=clean(factor) if factor is not None else None,
         checks=checks,
-        match_pct=_pct(present, len(required)),
+        match_pct=_pct(present, checkable),
+        required_count=len(required),
+        checkable_count=checkable,
+        cant_check=cant,
+        optional_cant_check=[c.display_name for c in checks if c.optional and c.status == "cant_check"],
         missing=missing,
         shortages=shortages,
         cannot_compare=cannot,
@@ -140,10 +182,16 @@ def match_recipes(recipes: list[Recipe], request: MatchRequest) -> MatchResponse
         for r in recipes
         if not (request.max_minutes is not None and r.total_minutes is not None and r.total_minutes > request.max_minutes)
     ]
-    matches.sort(key=lambda m: (-m.match_pct, len(m.missing), len(m.shortages), m.total_minutes if m.total_minutes is not None else 10**6, m.title))
+    # Coverage group first (ADR-038); within a group the pre-M4.2 order is kept, with fewer
+    # can't-check ingredients breaking ties (a no-op when every ingredient is in the catalog).
+    matches.sort(key=lambda m: (coverage_group(m.checkable_count, m.required_count),
+                                -(m.match_pct if m.match_pct is not None else -1), len(m.cant_check),
+                                len(m.missing), len(m.shortages),
+                                m.total_minutes if m.total_minutes is not None else 10**6, m.title))
     return MatchResponse(
         matches=matches,
         unmapped_inventory=inventory.unmapped_names,
+        inventory_conflicts=inventory.conflict_summaries(),
         assume_staples=request.assume_staples,
         data_note=DATA_NOTE,
     )

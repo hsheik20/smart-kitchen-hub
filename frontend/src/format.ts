@@ -3,17 +3,45 @@ import type { Accuracy, Ingredient, Quantity } from './types'
 
 export const cleanText = (v: string) => v.trim().toLowerCase().split(/\s+/).filter(Boolean).join(' ')
 
+/** Lookup keys for one ingredient: id, name and aliases, each also with hyphens as spaces (as the backend). */
+function keysFor(i: Ingredient): string[] {
+  const out: string[] = []
+  for (const k of [i.id, i.name, ...i.aliases]) {
+    const c = cleanText(k)
+    out.push(c, c.replace(/-/g, ' '))
+  }
+  return out
+}
+
+/** Candidate singulars for the last word only: berries→berry, tomatoes→tomato, bananas→banana. */
+function singularForms(word: string): string[] {
+  const forms: string[] = []
+  if (word.endsWith('ies') && word.length > 4) forms.push(word.slice(0, -3) + 'y')
+  if (word.endsWith('oes') && word.length > 4) forms.push(word.slice(0, -2))
+  if (word.endsWith('s') && !word.endsWith('ss') && word.length > 3) forms.push(word.slice(0, -1))
+  return forms
+}
+
 /**
- * Map typed text to a catalog id using the catalog's own names and aliases
- * (same normalization as backend/app/catalog.py). Used to keep one inventory
- * item per ingredient; the backend remains authoritative.
+ * Map typed text to a catalog ingredient, with exactly the rules of backend/app/catalog.py `lookup_id`:
+ * an exact match on the cleaned text, else the singular of a plural last word, used only when that
+ * singular is exactly a catalog name or alias (never fuzzy). Kept in step by a shared case file
+ * (shared/normalization-cases.json, `npm run check:normalization`). The backend remains authoritative.
  */
 export function lookupIngredient(text: string, catalog: Ingredient[]): Ingredient | null {
   const t = cleanText(text)
   if (!t) return null
-  return catalog.find((i) =>
-    [i.id, i.id.replace(/-/g, ' '), i.name, ...i.aliases].some((k) => cleanText(k) === t),
-  ) ?? null
+  const exact = (key: string) => catalog.find((i) => keysFor(i).includes(key)) ?? null
+  const hit = exact(t)
+  if (hit) return hit
+  const space = t.lastIndexOf(' ')
+  const head = space >= 0 ? t.slice(0, space) : ''
+  const last = space >= 0 ? t.slice(space + 1) : t
+  for (const form of singularForms(last)) {
+    const found = exact(head ? `${head} ${form}` : form)
+    if (found) return found
+  }
+  return null
 }
 
 const UNIT_LABELS: Record<string, string> = { fl_oz: 'fl oz', each: 'whole', package: 'pkg' }

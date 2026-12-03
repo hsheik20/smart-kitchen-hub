@@ -105,9 +105,9 @@ button, input, select { font: inherit; color: inherit; }
 .icon-btn { width: var(--touch); height: var(--touch); flex: none; display: grid; place-items: center; border: 0; border-radius: 12px; background: transparent; color: var(--muted); cursor: pointer; }
 .icon-btn:hover { background: var(--cream-2); color: var(--ink); }
 
-input:not([type="checkbox"]), select { min-height: var(--touch); border: 1px solid var(--line-strong); border-radius: 12px; background: var(--surface); padding: 0 14px; width: 100%; }
+input:not([type="checkbox"]):not([type="radio"]), select { min-height: var(--touch); border: 1px solid var(--line-strong); border-radius: 12px; background: var(--surface); padding: 0 14px; width: 100%; }
 input[aria-invalid="true"] { border-color: var(--danger); }
-input[type="checkbox"] { width: 26px; height: 26px; accent-color: var(--olive); }
+input[type="checkbox"], input[type="radio"] { width: 26px; height: 26px; flex: none; margin: 0; accent-color: var(--olive); }
 .field-error { color: var(--danger); font-size: .9rem; font-weight: 600; }
 
 .segmented { display: inline-flex; background: var(--cream-2); border-radius: 14px; padding: 4px; gap: 4px; }
@@ -293,6 +293,10 @@ input[type="checkbox"] { width: 26px; height: 26px; accent-color: var(--olive); 
 .line-unknown strong { color: var(--muted); }
 .line-ok strong { color: var(--olive-2); }
 .line-assumed strong { color: var(--sage-ink); }
+.line-cant strong { color: var(--muted); }
+.line-basis { margin: 0 0 2px; color: var(--muted); font-size: .86rem; }
+.match-meter.is-unknown { background: var(--cream-2); }
+.match-meter.is-unknown span { color: var(--muted); }
 .reasons { margin: 2px 0 0; padding-left: 18px; color: var(--muted); font-size: .86rem; }
 .recipe-card-foot { display: flex; align-items: center; gap: 10px; }
 .recipe-card-foot .rating { margin-left: auto; font-size: .85rem; }
@@ -479,3 +483,9 @@ input[type="checkbox"] { width: 26px; height: 26px; accent-color: var(--olive); 
      touch swipes (recipe cards, grocery lists) without scrolling anything. */
   .scroll-y, .results.scroll-y { overflow: visible; }
 }
+/* Inventory conflicts after the catalog grew (ADR-039) */
+.conflict-items { margin: 6px 0 14px; padding-left: 20px; }
+.conflict-items li { margin: 4px 0; }
+.conflict-result { margin: 14px 0 0; font-size: 1.05rem; }
+.conflict-choice { border: 0; margin: 14px 0 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.conflict-choice legend { font-weight: 650; margin-bottom: 6px; }

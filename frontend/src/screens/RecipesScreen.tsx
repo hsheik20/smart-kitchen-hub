@@ -52,6 +52,13 @@ export function RecipesScreen() {
           {loading && !data && <Loading label="Matching recipes…" />}
           {data && (
             <>
+              {data.inventory_conflicts.length > 0 && (
+                <Banner tone="warn" icon="alert" title="Some items in My Kitchen need a choice"
+                  action={<a className="btn btn-secondary" href={href({ name: 'kitchen' })}>Open My Kitchen</a>}>
+                  {data.inventory_conflicts.map((c) => `${c.ingredient_name} (${c.display_names.join(', ')})`).join('; ')}: these now count as the
+                  same ingredient. Until you choose, recipes treat them as “have it, amount not checked”.
+                </Banner>
+              )}
               {data.unmapped_inventory.length > 0 && (
                 <p className="hint">Not used for matching (not in catalog): {data.unmapped_inventory.join(', ')}</p>
               )}
@@ -75,13 +82,17 @@ function RecipeCard({ match: m }: { match: RecipeMatch }) {
   const addToGrocery = useAddToGrocery()
   const needed = groceryFromMatch(m)
   // Reasons already shown as labelled lines (or as the sample badge) are not repeated.
-  const shown = ['Original sample', 'Missing', 'Not enough', 'All required', 'Amount not compared', 'Assumed pantry', 'Enough of every']
+  const shown = ['Original sample', 'Missing', 'Not enough', 'All required', 'All checkable', 'Amount not compared', 'Assumed pantry',
+    'Enough of every', 'Can’t check', "Can't check", 'None of the required']
+  const pct = m.match_pct
+  const unchecked = m.required_count - m.checkable_count
   const reasons = m.rank_reasons.filter((r) => !shown.some((p) => r.startsWith(p)))
   return (
     <article className="recipe-card">
       <div className="recipe-card-top">
-        <div className="match-meter" style={{ ['--pct' as string]: `${m.match_pct}%` }} aria-label={`${m.match_pct}% of required ingredients on hand`}>
-          <span>{m.match_pct}%</span>
+        <div className={`match-meter${pct === null ? ' is-unknown' : ''}`} style={{ ['--pct' as string]: `${pct ?? 0}%` }}
+          aria-label={pct === null ? 'Match can’t be checked' : `${pct}% of ${m.checkable_count} checkable ingredients on hand`}>
+          <span>{pct === null ? '—' : `${pct}%`}</span>
         </div>
         <div>
           <h2>{m.title}</h2>
@@ -93,11 +104,21 @@ function RecipeCard({ match: m }: { match: RecipeMatch }) {
         </div>
       </div>
       <div className="recipe-card-body">
+        <p className="line line-basis">
+          {pct === null
+            ? `None of the ${m.required_count} required ingredients can be checked`
+            : unchecked > 0
+              ? `Match based on ${m.checkable_count} of ${m.required_count} required ingredients`
+              : `Match based on all ${m.required_count} required ingredients`}
+        </p>
         {m.missing.length > 0 && <p className="line line-missing"><strong>Missing</strong> {m.missing.join(', ')}</p>}
         {m.shortages.length > 0 && <p className="line line-short"><strong>Not enough</strong> {m.shortages.join(', ')}</p>}
-        {m.cannot_compare.length > 0 && <p className="line line-unknown"><strong>Not checked</strong> {m.cannot_compare.join(', ')}</p>}
+        {m.cannot_compare.length > 0 && <p className="line line-unknown"><strong>Amount not checked</strong> {m.cannot_compare.join(', ')}</p>}
+        {m.cant_check.length > 0 && <p className="line line-cant"><strong>Can’t check</strong> {m.cant_check.join(', ')} <span className="muted">(not in the ingredient catalog)</span></p>}
+        {m.optional_cant_check.length > 0 && <p className="line line-cant line-optional"><strong>Optional</strong> can’t check: {m.optional_cant_check.join(', ')} <span className="muted">(not in the ingredient catalog)</span></p>}
         {m.assumed_staples.length > 0 && <p className="line line-assumed"><strong>Assumed</strong> {m.assumed_staples.join(', ')} (staple)</p>}
-        {m.missing.length === 0 && m.shortages.length === 0 && <p className="line line-ok"><strong>Ready</strong> {m.cannot_compare.length ? 'All required ingredients on hand' : 'Enough of everything'}</p>}
+        {pct !== null && m.missing.length === 0 && m.shortages.length === 0 && <p className="line line-ok"><strong>Ready</strong> {
+          m.cant_check.length ? 'All checkable ingredients on hand' : m.cannot_compare.length ? 'All required ingredients on hand' : 'Enough of everything'}</p>}
         {reasons.length > 0 && <ul className="reasons">{reasons.slice(0, 2).map((r) => <li key={r}>{r}</li>)}</ul>}
       </div>
       <div className="recipe-card-foot">

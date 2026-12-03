@@ -86,9 +86,12 @@ def test_match_validation_errors():
     assert client.post('/api/recipes/match', json=bad_qty).status_code == 422
     bad_unit = {'inventory': [{'display_name': 'rice', 'quantity': {'amount': 1, 'unit': 'handful', 'accuracy': 'exact'}}]}
     assert client.post('/api/recipes/match', json=bad_unit).status_code == 422
-    dup = {'inventory': [{'display_name': 'rice'}, {'display_name': 'white rice'}]}
+    dup = {'inventory': [{'ingredient_id': 'rice', 'display_name': 'rice'}, {'ingredient_id': 'rice', 'display_name': 'white rice'}]}
     r = client.post('/api/recipes/match', json=dup)
-    assert r.status_code == 422 and 'more than one' in r.json()['detail']
+    assert r.status_code == 422 and 'more than one' in r.json()['detail']   # same explicit id twice: still a client error
+    # Two *names* for one ingredient (old saved data, ADR-039) is a reported conflict, not a failure.
+    by_name = client.post('/api/recipes/match', json={'inventory': [{'display_name': 'rice'}, {'display_name': 'white rice'}]})
+    assert by_name.status_code == 200 and by_name.json()['inventory_conflicts'][0]['display_names'] == ['rice', 'white rice']
     assert client.post('/api/recipes/match', json={'max_minutes': 0}).status_code == 422
     assert client.post('/api/recipes/match', json={'unexpected': True}).status_code == 422
 

@@ -63,7 +63,7 @@ backend/.venv/bin/pip install -r backend/requirements.txt   # only if requiremen
 backend/.venv/bin/python -m pytest -q
 systemctl --user restart skh-backend
 ```
-Rebuild and copy `frontend/dist` from the Mac (step 2) and reload the kiosk (reboot, or `pkill chromium` then run `~/smart-kitchen-hub/device/kiosk.sh &`). If `device/skh-backend.service` changed, copy it to `~/.config/systemd/user/` and run `systemctl --user daemon-reload` first.
+Rebuild and copy `frontend/dist` from the Mac (step 2) and reload the kiosk (reboot is simplest). Over SSH, stop the browser with `kill $(pgrep -o -x chromium)` (match the process name only; a `pkill -f` pattern can match your own SSH shell). Then relaunch it with `setsid -f ~/smart-kitchen-hub/device/kiosk.sh >/dev/null 2>&1 </dev/null`. Since Dec 3, `kiosk.sh` finds the desktop's Wayland session by itself and starts Chromium as a Wayland app. Before that, a restart from SSH ran Chromium as an X11 app, and tapping a text field no longer opened the on-screen keyboard. If `device/skh-backend.service` changed, copy it to `~/.config/systemd/user/` and run `systemctl --user daemon-reload` first.
 
 ## Checklist for the first run on the Pi (M3.1 evidence, status Nov 29)
 - [x] OS release and Python recorded: Raspberry Pi OS Trixie (Debian 13), Python 3.13.5

@@ -8,7 +8,7 @@
 // Env:    CHROME_PATH=/path/to/chrome    BASE_URL=http://127.0.0.1:5173/
 // Exit code is 1 if any check fails. Clears this app's localStorage in a throwaway browser profile only.
 import { spawn } from 'node:child_process'
-import { mkdirSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
@@ -78,7 +78,7 @@ const HELPERS = `window.__t = {
     inner: [...document.querySelectorAll('.scroll-y, .recipe-view.fit .panel, .cook-main, .cook-side, .sheet-body')].filter(e=>e.scrollHeight>e.clientHeight+1).map(e=>e.className.split(' ')[0]),
     clipped: [...document.querySelectorAll('.main *:not(.sr-only):not(input[type=file])')].filter(e=>e.scrollWidth>e.clientWidth+1 && getComputedStyle(e).overflowX!=='visible' && e.clientWidth>0).map(e=>e.className.split(' ')[0]||e.tagName),
     offscreen: [...document.querySelectorAll('.main button, .main a.btn')].filter(e=>{const r=e.getBoundingClientRect(), m=document.querySelector('.main').getBoundingClientRect(); return r.width>0 && (r.right>m.right+1 || r.left<m.left-1)}).map(e=>e.textContent.trim().slice(0,20)) } },
-  small(){ return [...document.querySelectorAll('button, a.btn, input:not([type=checkbox]), select, .nav a')].filter(e=>{const r=e.getBoundingClientRect(); return r.width>0 && r.height>0 && r.height<44}).map(e=>(e.getAttribute('aria-label')||e.textContent.trim()||e.tagName).slice(0,30)+':'+Math.round(e.getBoundingClientRect().height)) },
+  small(){ return [...document.querySelectorAll('button, a.btn, input:not([type=checkbox]):not([type=radio]), select, .nav a')].filter(e=>{const r=e.getBoundingClientRect(); return r.width>0 && r.height>0 && r.height<44}).map(e=>(e.getAttribute('aria-label')||e.textContent.trim()||e.tagName).slice(0,30)+':'+Math.round(e.getBoundingClientRect().height)) },
 }`
 const load = async (path = '', reload = true) => {
   await send('Page.navigate', { url: BASE + path }); await sleep(300)
@@ -132,6 +132,11 @@ await shot('03-kitchen'); await measure('kitchen')
 
 // ---------------------------------------------------------------- 2. recipe shortage → grocery
 await hash('#/recipes'); await sleep(500)
+await check('recipe cards show the match basis; seed recipes are fully checkable (M4.2)', async () => {
+  const cards = await ev(`__t.all('.recipe-card').map(c=>[c.querySelector('.match-meter span').textContent, c.querySelector('.line-basis')?.textContent ?? '', c.querySelectorAll('.line-cant:not(.line-optional)').length, c.querySelector('h2').textContent, c.querySelector('.line-optional')?.textContent.replace(/\\s+/g,' ').trim() ?? ''])`)
+  return cards
+}, (v) => v.length === 4 && v.every(([pct, basis, cant]) => /^\d+%$/.test(pct) && /^Match based on all \d+ required ingredients$/.test(basis) && cant === 0)
+  && v.filter((c) => c[4]).map((c) => c[3] + ': ' + c[4]).join() === 'Garlic Zucchini Rice: Optional can’t check: fresh basil (not in the ingredient catalog)')
 await check('recipe card adds missing items to grocery list', async () => {
   await ev(`__t.q('[aria-label*="for Sweet Potato Skillet"]').click()`); await sleep(700)
   return ev(`__t.state().groceries.map(g=>g.display_name+'='+(g.quantity.display_text||g.quantity.amount))`)
@@ -288,8 +293,8 @@ await check('photo: fake .jpg rejected by the server (415), nothing suggested', 
 await check('photo: preview + simulated suggestions in Selected (unmapped kept)', async () => {
   await setFile(GOOD)
   return [await ev(`__t.q('.photo-frame img').naturalWidth`), await ev(`__t.q('.sim-results').textContent`),
-    await ev(`__t.all('.chip-list li').map(li=>li.textContent.replace(/\s+/g,' ').trim())`)]
-}, (v) => v[0] === 1 && v[1].includes('SIMULATED RESULTS') && v[2].join('|') === 'chickendemo|zucchinidemo|ricedemo|bell pepperdemonot in catalog')
+    await ev(`__t.all('.chip-list li').map(li=>li.textContent.replace(/\\s+/g,' ').trim())`)]
+}, (v) => v[0] === 1 && v[1].includes('SIMULATED RESULTS') && v[2].join('|') === 'chickendemo|zucchinidemo|ricedemo|fresh basildemonot in catalog')
 await shot('19-photo-scan'); await measure('photo-scan')
 await check('touch targets ≥44px on photo scan', () => ev('__t.small()'), (v) => v.length === 0)
 await check('photo: correct suggestions (remove zucchini, add onion), set amounts, save', async () => {
@@ -303,7 +308,7 @@ await check('photo: correct suggestions (remove zucchini, add onion), set amount
   await shot('20-photo-verify'); await measure('photo-verify')
   await ev(`__t.click('Save','.action-bar button')`); await sleep(300)
   const raw = await ev(`localStorage.getItem('skh.state')`)
-  return [badges, await ev(`__t.inv('chicken')`), await ev(`__t.inv('onion')`), await ev(`__t.inv('bell pepper')`), zucchiniBefore === await ev(`__t.inv('zucchini')`) && riceBefore === await ev(`__t.inv('rice')`) && !riceBefore.startsWith('unknown'),
+  return [badges, await ev(`__t.inv('chicken')`), await ev(`__t.inv('onion')`), await ev(`__t.inv('fresh basil')`), zucchiniBefore === await ev(`__t.inv('zucchini')`) && riceBefore === await ev(`__t.inv('rice')`) && !riceBefore.startsWith('unknown'),
     /blob:|data:image|scan-test/.test(raw), await ev(`__t.q('.scan-saved').textContent`)]
 }, (v) => v[0] === 3 && v[1] === '300 g exact' && v[2] === 'unknown unknown' && v[3] === 'unknown unknown' && v[4] === true && v[5] === false && v[6].includes('simulated'))
 await viewport(1280, 720)
@@ -324,6 +329,60 @@ await check('v1 storage migrates (inventory kept, empty grocery list)', async ()
   const s = await ev('__t.state()')
   return [s.version, s.inventory.length, s.groceries.length, s.prefs.servings]
 }, (v) => v[0] === 2 && v[1] === 1 && v[2] === 0 && v[3] === 3)
+
+// ---------------------------------------------------------------- 6. inventory saved before the catalog grew (ADR-039)
+// The backend test fixture (browser v2 data saved before M4.2) plus one compatible pair for "Combine".
+const preM42 = JSON.parse(readFileSync(new URL('../../backend/tests/fixtures/saved_state_pre_m42.json', import.meta.url), 'utf8'))
+delete preM42._comment
+preM42.inventory.push({ id: '7f1c2a9e-0008-4c1e-9a10-000000000008', ingredient_id: null, display_name: 'oranges', availability: 'available',
+  quantity: { amount: '3', unit: 'each', accuracy: 'exact' }, low_stock_threshold: null, created_at: '2026-11-29T20:26:00.000Z', updated_at: '2026-11-29T20:26:00.000Z' })
+const conflictBanners = `__t.all('.banner').map(b=>b.querySelector('strong')?.textContent ?? '').filter(t=>t.includes('now count as'))`
+const chooseFor = (name) => ev(`__t.all('.banner').find(b=>b.textContent.includes('now count as ${name}')).querySelector('button').click()`)
+await viewport(1024, 564)
+await check('old saved data: every item kept, 3 conflicts shown, nothing changed yet', async () => {
+  await ev(`localStorage.setItem('skh.state', ${JSON.stringify(JSON.stringify(preM42))})`)
+  await load('#/kitchen')
+  return [await ev(`__t.all('.inv-card').length`), await ev(conflictBanners), await ev(`__t.all('.inv-card .badge').filter(b=>b.textContent.includes('Needs a choice')).length`),
+    JSON.stringify(await ev('__t.state().inventory')) === JSON.stringify(preM42.inventory)]
+}, (v) => v[0] === 8 && v.at(1).join('|') === '2 items now count as banana|2 items now count as orange|2 items now count as water' && v[2] === 6 && v[3] === true)
+await shot('21-kitchen-conflicts'); await measure('kitchen-conflicts')
+await check('old saved data: Recipes still load and point to My Kitchen', async () => {
+  await hash('#/recipes'); await sleep(400)
+  return [await ev(`__t.all('.recipe-card').length`), await ev(`__t.all('.banner strong').map(s=>s.textContent)`), await ev(`document.body.textContent.includes('Something went wrong')`)]
+}, (v) => v[0] === 4 && v[1].includes('Some items in My Kitchen need a choice') && v[2] === false)
+await check('conflict: compatible amounts can be combined after confirming (2 + 3 each)', async () => {
+  await hash('#/kitchen'); await chooseFor('orange'); await sleep(700)
+  await shot('22-conflict-combine'); await measure('conflict-sheet')
+  const preview = await ev(`__t.q('.conflict-result').textContent.replace(/\\s+/g,' ')`)
+  await ev(`__t.click('Combine','.sheet-foot button')`); await sleep(300)
+  return [preview, await ev(`__t.inv('orange')`), await ev(`__t.inv('oranges')`), await ev('__t.state().inventory.length')]
+}, (v) => v[0].includes('→ 5 whole') && v[1] === '5 each exact' && v[2] === 'none' && v[3] === 7)
+await check('conflict: incompatible units are never combined; keep separate keeps both amounts', async () => {
+  await chooseFor('banana'); await sleep(700)
+  const combineDisabled = await ev(`(__t.byText('Combine into one','.segmented button').click(), new Promise(r=>setTimeout(()=>r(__t.byText('Combine','.sheet-foot button').disabled),100)))`)
+  const why = await ev(`__t.q('.sheet .field-error').textContent`)
+  await ev(`__t.byText('Keep separate','.segmented button').click()`); await sleep(100)
+  await shot('23-conflict-separate'); await measure('conflict-sheet-separate')
+  const smallTargets = await ev('__t.small()')
+  const rowHeights = await ev(`__t.all('.conflict-choice label').map(l=>Math.round(l.getBoundingClientRect().height))`)
+  if (smallTargets.length || rowHeights.some((h) => h < 44)) throw new Error('touch targets too small: ' + JSON.stringify([smallTargets, rowHeights]))
+  await ev(`__t.click('Keep separate','.sheet-foot button')`); await sleep(300)
+  const s = await ev('__t.state().inventory')
+  const b = s.find(i=>i.display_name==='banana'), bs = s.find(i=>i.display_name==='bananas')
+  return [combineDisabled, why, b.ingredient_id, !!b.unlinked, bs.ingredient_id, bs.unlinked, await ev(`__t.inv('banana')`), await ev(`__t.inv('bananas')`)]
+}, (v) => v[0] === true && /can.t|unit/i.test(v[1]) && v[2] === 'banana' && v[3] === false && v[4] === null && v[5] === true && v[6] === '3 each exact' && v[7] === '500 g estimated')
+await check('conflict: unknown amount is never combined; water resolved, all conflicts gone, nothing lost', async () => {
+  await chooseFor('water'); await sleep(700)
+  await ev(`__t.click('Keep separate','.sheet-foot button')`); await sleep(400)
+  return [await ev(conflictBanners), await ev(`__t.all('.inv-card').length`), await ev(`__t.all('.inv-card .badge').filter(b=>b.textContent==='Kept separate').length`),
+    await ev(`__t.inv('water')`), await ev(`__t.inv('purified water')`), await ev(`__t.inv('tofu')`)]
+}, (v) => v[0].length === 0 && v[1] === 7 && v[2] === 2 && v[3] === '2 l estimated' && v[4] === 'unknown unknown' && v[5] === 'unknown unknown')
+await shot('24-kitchen-resolved'); await measure('kitchen-resolved')
+await check('after resolving: Recipes have no conflict notice and kept-separate items are not used', async () => {
+  await hash('#/recipes'); await sleep(400)
+  return [await ev(`__t.all('.banner strong').map(s=>s.textContent).includes('Some items in My Kitchen need a choice')`), await ev(`__t.q('.hint').textContent`)]
+}, (v) => v[0] === false && v[1].includes('bananas') && v[1].includes('purified water') && v[1].includes('tofu'))
+await viewport(1280, 720)
 
 log.push('', 'LAYOUT (page = .main overflow; inner = regions that scroll inside their panel):', ...Object.entries(layout).map(([k, v]) => `  ${k}: ${JSON.stringify(v)}`))
 log.push('', 'CONSOLE / EXCEPTIONS:', ...(problems.length ? problems : ['  none']))

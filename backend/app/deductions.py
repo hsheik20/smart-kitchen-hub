@@ -38,6 +38,13 @@ def preview_line(ing: RecipeIngredient, inventory: ResolvedInventory, factor: Op
     }
     optional_note = "Optional ingredient: include only if you used it." if ing.optional else None
 
+    conflict = inventory.conflict_for(ing)
+    if conflict is not None:
+        names = ", ".join(f"“{r.display_name}”" for r in conflict)
+        return DeductionLine(**(base | {"include": False}), inventory_item_id=None, on_hand=None,
+                             status=S.SKIP_INVENTORY_CONFLICT,
+                             note=f"Several items in My Kitchen count as this ingredient ({names}). "
+                                  "Choose how to keep them in My Kitchen; nothing is deducted until then.")
     if rec is None or rec.availability == Availability.OUT:
         return DeductionLine(**(base | {"include": False}), inventory_item_id=rec.id if rec else None,
                              on_hand=rec.quantity if rec else None, status=S.SKIP_NOT_IN_INVENTORY,
@@ -98,6 +105,7 @@ def preview_deduction(recipe: Recipe, inventory_records: list[InventoryRecord], 
         scale_factor=clean(factor) if factor is not None else None,
         lines=[preview_line(i, inventory, factor) for i in recipe.ingredients],
         unmapped_inventory=inventory.unmapped_names,
+        inventory_conflicts=inventory.conflict_summaries(),
         warnings=warnings,
         created_at=datetime.now(timezone.utc),
     )

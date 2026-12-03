@@ -16,7 +16,7 @@ client = TestClient(app)
 JPEG = b"\xff\xd8\xff\xe0" + b"\x00" * 200 + b"\xff\xd9"
 PNG = b"\x89PNG\r\n\x1a\n" + b"\x00" * 200
 WEBP = b"RIFF\x00\x00\x00\x00WEBPVP8 " + b"\x00" * 200
-EXPECTED = [("chicken breast", "chicken"), ("zucchini", "zucchini"), ("white rice", "rice"), ("bell pepper", None)]
+EXPECTED = [("chicken breast", "chicken"), ("zucchini", "zucchini"), ("white rice", "rice"), ("fresh basil", None)]
 
 
 def post(data: bytes, content_type: str = "image/jpeg"):
@@ -85,7 +85,7 @@ def test_upload_returns_labelled_simulated_suggestions():
     assert body["image"] == {"media_type": "image/jpeg", "size_bytes": len(JPEG)}
     assert [(c["label"], c["ingredient_id"]) for c in body["candidates"]] == EXPECTED
     pepper = body["candidates"][-1]
-    assert pepper["in_catalog"] is False and pepper["display_name"] == "bell pepper"   # kept, not dropped
+    assert pepper["in_catalog"] is False and pepper["display_name"] == "fresh basil"   # kept, not dropped
 
 
 def test_no_confidence_quantity_or_image_bytes_in_response():
@@ -146,7 +146,7 @@ def test_corrected_suggestions_save_and_match():
     r = client.post("/api/recipes/match", json={"inventory": inventory})
     assert r.status_code == 200
     body = r.json()
-    assert body["unmapped_inventory"] == ["bell pepper"]                    # kept, reported, not matched
+    assert body["unmapped_inventory"] == ["fresh basil"]                    # kept, reported, not matched
     bowl = next(m for m in body["matches"] if m["recipe_id"] == "chicken-rice-bowl")
     status = {c["ingredient_id"]: c["status"] for c in bowl["checks"]}
     assert status["chicken"] == "have_enough" and status["rice"] == "have_enough"

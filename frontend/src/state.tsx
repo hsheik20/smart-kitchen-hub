@@ -4,6 +4,7 @@ import { api, ApiError } from './api'
 import { freshState, loadState, saveState, STORAGE_VERSION } from './storage'
 import type { GroceryItem, Ingredient, InventoryItem, InventoryRecord, LastDeduction, Prefs, UnitInfo } from './types'
 import { cleanText } from './format'
+import { canonicalKey } from './inventoryConflicts'
 
 interface Catalog {
   ingredients: Ingredient[]
@@ -27,6 +28,8 @@ interface Store {
   saveItems: (items: NewInventoryItem[]) => void
   updateItem: (item: InventoryItem) => void
   removeItem: (id: string) => void
+  /** Apply a conflict resolution the user confirmed in My Kitchen (ADR-039): update some items, remove merged ones. */
+  resolveConflict: (change: { update: InventoryItem[]; remove: string[] }) => void
   /** Take quantity/availability for matching ids from backend-computed records (deduction apply/undo). */
   applyServerInventory: (records: InventoryRecord[]) => void
   /** Like applyServerInventory, and also adds records the backend created (grocery transfer, ADR-034). */
@@ -92,19 +95,30 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     setInventory((current) => {
       const next = [...current]
       for (const item of items) {
-        const idx = next.findIndex((x) => itemKey(x) === itemKey(item))
+        // Matched by the ingredient each item counts as with the *current* catalog, so data saved before the
+        // catalog grew (e.g. "bananas" saved unmapped) is updated instead of duplicated (ADR-039).
+        const key = canonicalKey(item, ingredients)
+        const idx = next.findIndex((x) => canonicalKey(x, ingredients) === key)
         if (idx >= 0) next[idx] = { ...next[idx], ...item, updated_at: now }
         else next.push({ ...item, id: newId(), created_at: now, updated_at: now })
       }
       return next
     })
-  }, [])
+  }, [ingredients])
 
   const updateItem = useCallback((item: InventoryItem) => {
     setInventory((cur) => cur.map((x) => (x.id === item.id ? { ...item, updated_at: new Date().toISOString() } : x)))
   }, [])
 
   const removeItem = useCallback((id: string) => setInventory((cur) => cur.filter((x) => x.id !== id)), [])
+
+  const resolveConflict = useCallback<Store['resolveConflict']>(({ update, remove }) => {
+    const now = new Date().toISOString()
+    const byId = new Map(update.map((u) => [u.id, u]))
+    setInventory((cur) => cur
+      .filter((x) => !remove.includes(x.id))
+      .map((x) => (byId.has(x.id) ? { ...byId.get(x.id)!, updated_at: now } : x)))
+  }, [])
 
   const applyServerInventory = useCallback((records: InventoryRecord[]) => {
     const now = new Date().toISOString()
@@ -156,13 +170,13 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   const value = useMemo<Store>(() => ({
     inventory, groceries, lastDeduction, prefs, storageNotice,
     dismissNotice: () => setStorageNotice(null),
-    saveItems, updateItem, removeItem, applyServerInventory, mergeServerInventory, setLastDeduction, setGroceries, setPrefs, resetDemo,
+    saveItems, updateItem, removeItem, resolveConflict, applyServerInventory, mergeServerInventory, setLastDeduction, setGroceries, setPrefs, resetDemo,
     toast, notify,
     catalog: {
       ingredients, units, loading: catalogLoading, error: catalogError,
       retry: () => setAttempt((n) => n + 1),
     },
-  }), [inventory, groceries, lastDeduction, prefs, storageNotice, saveItems, updateItem, removeItem, applyServerInventory, mergeServerInventory,
+  }), [inventory, groceries, lastDeduction, prefs, storageNotice, saveItems, updateItem, removeItem, resolveConflict, applyServerInventory, mergeServerInventory,
     setGroceries, setPrefs, resetDemo, toast, notify, ingredients, units, catalogLoading, catalogError])
 
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>

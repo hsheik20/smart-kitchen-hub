@@ -78,7 +78,7 @@ def test_real_scan_maps_catalog_keeps_unmapped_and_separates_uncertain(real):
     fake = real(FakeClient(reply(answer([
         ("chicken breast", "visible", "raw chicken on a plate"),
         ("zucchini", "visible", "green squash"),
-        ("bell pepper", "uncertain", "red shape, partly hidden"),
+        ("dragon fruit", "uncertain", "pink fruit, partly hidden"),
     ]), model="claude-opus-5-5")))
     r = scan()
     assert r.status_code == 200
@@ -87,7 +87,7 @@ def test_real_scan_maps_catalog_keeps_unmapped_and_separates_uncertain(real):
     assert body["food_detected"] is True and body["notice"] == REAL_NOTICE
     got = [(c["display_name"], c["ingredient_id"], c["in_catalog"], c["certainty"]) for c in body["candidates"]]
     assert got == [("chicken", "chicken", True, "visible"), ("zucchini", "zucchini", True, "visible"),
-                   ("bell pepper", None, False, "uncertain")]           # not in catalog: kept and marked
+                   ("dragon fruit", None, False, "uncertain")]           # not in catalog: kept and marked
     assert body["candidates"][0]["evidence"] == "raw chicken on a plate"
     assert len(fake.calls) == 1                                          # one request, one provider
 
@@ -256,7 +256,7 @@ def test_camera_capture_with_real_recognition(real):
     main.app.dependency_overrides[main.get_camera] = lambda: cam
     body = client.post("/api/scans/capture?recognition=claude").json()
     assert body["source"] == "camera" and body["simulated"] is False and body["preview_data_url"].startswith("data:image/jpeg")
-    assert body["candidates"][0]["display_name"] == "bottled water" and body["candidates"][0]["in_catalog"] is False
+    assert body["candidates"][0]["display_name"] == "water" and body["candidates"][0]["in_catalog"] is True   # M4.2 alias
     assert len(fake.calls) == 1
 
 

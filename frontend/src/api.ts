@@ -49,6 +49,7 @@ export function toRecord(item: InventoryItem): InventoryRecord {
     availability: item.availability,
     quantity: item.quantity,
     low_stock_threshold: item.low_stock_threshold,
+    ...(item.unlinked ? { ingredient_id: null, link_to_catalog: false } : {}),
   }
 }
 

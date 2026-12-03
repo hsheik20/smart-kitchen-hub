@@ -165,8 +165,15 @@ def test_apply_endpoint_errors():
     no_id = [{"display_name": "chicken", "quantity": {"amount": "1", "unit": "kg", "accuracy": "exact"}}]
     r = client.post("/api/deductions/apply", json={"recipe_id": "chicken-rice-bowl", "inventory": no_id, "include": ["chicken"]})
     assert r.status_code == 422 and "needs an id" in r.json()["detail"]
-    dup = [{"id": "a", "display_name": "rice"}, {"id": "b", "display_name": "white rice"}]
+    dup = [{"id": "a", "ingredient_id": "rice", "display_name": "rice"}, {"id": "b", "ingredient_id": "rice", "display_name": "white rice"}]
     assert client.post("/api/deductions/apply", json={"recipe_id": "chicken-rice-bowl", "inventory": dup}).status_code == 422
+    # Two names for one ingredient (ADR-039): nothing is deducted from either item, even if asked.
+    by_name = [{"id": "a", "display_name": "rice", "quantity": {"amount": "1", "unit": "kg", "accuracy": "exact"}},
+               {"id": "b", "display_name": "white rice", "quantity": {"amount": "500", "unit": "g", "accuracy": "exact"}}]
+    r = client.post("/api/deductions/apply", json={"recipe_id": "chicken-rice-bowl", "inventory": by_name, "include": ["rice"]})
+    assert r.status_code == 200 and r.json()["applied"] == [] and r.json()["inventory"] == client.post(
+        "/api/deductions/apply", json={"recipe_id": "chicken-rice-bowl", "inventory": by_name, "include": []}).json()["inventory"]
+    assert "Several items in My Kitchen" in r.json()["not_applied"][0]["reason"]
 
 
 def test_combine_endpoint():

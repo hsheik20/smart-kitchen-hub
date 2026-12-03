@@ -9,7 +9,8 @@ import { Badge, Banner, EmptyState, ScreenHeader, Segmented, Sheet } from '../co
 import { formatAmount, formatRecipeAmount, lookupIngredient } from '../format'
 import { useAddToGrocery } from '../hooks'
 import { href } from '../router'
-import { itemKey, useStore } from '../state'
+import { useStore } from '../state'
+import { canonicalKey } from '../inventoryConflicts'
 import type { GroceryItem, GroceryTransferLine, Quantity } from '../types'
 
 type Editing = { mode: 'add' } | { mode: 'edit'; item: GroceryItem }
@@ -194,10 +195,10 @@ const STATUS_TEXT: Record<GroceryTransferLine['status'], string> = {
 
 function MoveSheet({ items, offer, onClose }: { items: GroceryItem[]; offer: boolean; onClose: () => void }) {
   const { catalog, inventory, mergeServerInventory, setGroceries, notify } = useStore()
-  const byKey = useMemo(() => new Map(inventory.map((i) => [itemKey(i), i])), [inventory])
+  const byKey = useMemo(() => new Map([...inventory].reverse().map((i) => [canonicalKey(i, catalog.ingredients), i])), [inventory, catalog.ingredients])
   const [stage, setStage] = useState<'amounts' | 'review'>('amounts')
   const [drafts, setDrafts] = useState<Record<string, QuantityDraft>>(
-    () => Object.fromEntries(items.map((g) => [g.id, draftFrom(g.quantity, byKey.get(itemKey(g))?.quantity.unit ?? 'each')])))
+    () => Object.fromEntries(items.map((g) => [g.id, draftFrom(g.quantity, byKey.get(canonicalKey(g, catalog.ingredients))?.quantity.unit ?? 'each')])))
   const [selected, setSelected] = useState<Set<string>>(() => new Set(items.map((g) => g.id)))
   const [errors, setErrors] = useState<Record<string, string>>({})
   const [lines, setLines] = useState<GroceryTransferLine[]>([])
@@ -275,7 +276,7 @@ function MoveSheet({ items, offer, onClose }: { items: GroceryItem[]; offer: boo
       {stage === 'amounts' ? (
         <ul className="move-list">
           {items.map((g) => {
-            const existing = byKey.get(itemKey(g))
+            const existing = byKey.get(canonicalKey(g, catalog.ingredients))
             return (
               <li key={g.id} className={selected.has(g.id) ? '' : 'is-off'}>
                 {single ? <strong>{g.display_name}</strong> : (

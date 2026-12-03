@@ -130,7 +130,14 @@ def test_ranking_is_deterministic_and_time_filtered():
 
 def test_duplicate_inventory_for_same_ingredient_rejected():
     with pytest.raises(InventoryInputError):
-        resolve_inventory([inv("rice", "1", "kg"), inv("white rice", "2", "cup")])
+        resolve_inventory([inv("rice", "1", "kg", ingredient_id="rice"), inv("white rice", "2", "cup", ingredient_id="rice")])
+    with pytest.raises(InventoryInputError):                       # same unmapped-at-save name twice
+        resolve_inventory([inv("white rice", "1", "kg"), inv("White  Rice", "2", "cup")])
+
+
+def test_two_names_for_one_ingredient_are_a_conflict_not_an_error():
+    resolved = resolve_inventory([inv("rice", "1", "kg"), inv("white rice", "2", "cup")])
+    assert "rice" not in resolved.by_ingredient_id and [r.display_name for r in resolved.conflicts["rice"]] == ["rice", "white rice"]
 
 
 def test_unknown_explicit_ingredient_id_rejected():

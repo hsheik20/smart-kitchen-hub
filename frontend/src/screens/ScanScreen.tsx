@@ -10,7 +10,8 @@ import { QuantityEditor, draftFrom, draftToQuantity, type QuantityDraft } from '
 import { Badge, Banner, ErrorState, Loading, ScreenHeader, Segmented } from '../components/ui'
 import { cleanText, formatAmount, lookupIngredient } from '../format'
 import { href } from '../router'
-import { itemKey, useStore } from '../state'
+import { useStore } from '../state'
+import { canonicalKey } from '../inventoryConflicts'
 import type { CameraStatus, Ingredient, Recognition, RecognitionStatus, ScanCandidate, ScanResult } from '../types'
 
 interface Pick {
@@ -117,7 +118,8 @@ export function ScanScreen() {
     setRecognition(next); setScan(null); setPhotoError(null)
   }
 
-  const byKey = useMemo(() => new Map(inventory.map((i) => [itemKey(i), i])), [inventory])
+  // Existing items by the ingredient they count as now (first one wins, as when saving; ADR-039).
+  const byKey = useMemo(() => new Map([...inventory].reverse().map((i) => [canonicalKey(i, catalog.ingredients), i])), [inventory, catalog.ingredients])
   const selected = new Set(picks.map((p) => p.key))
 
   const pickFor = (ing: Ingredient): Pick => ({

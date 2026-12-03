@@ -109,7 +109,7 @@ class MockVision:
 
     name = "mock"
     simulated = True
-    LABELS = ("chicken breast", "zucchini", "white rice", "bell pepper")
+    LABELS = ("chicken breast", "zucchini", "white rice", "fresh basil")
 
     def suggest(self, image: bytes, media_type: str) -> list[str]:
         return list(self.LABELS)

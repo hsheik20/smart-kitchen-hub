@@ -157,3 +157,44 @@ This app writes no image to disk (tested). It sends one image to one provider pe
 
 Rationale: the course asks for an evaluation of real scans. The camera pipeline and the correction flow already exist (ADR-035/036), so a provider adapter is the smallest change. Claude offers vision, schema-enforced output, an official Python SDK, typed errors and a documented retention policy. This milestone is pulled ahead of the recipe provider registry at the owner's request; the rest of the Week 4 plan is to be re-assessed by the owner. Real recognition needs internet: for the offline rehearsal and as a fallback, the demo uses the labelled simulated mode.
 
+
+## ADR-038 — Expanded catalog and the "can't check" state (M4.2 / SKH-30, Dec 3, 2026)
+Decision:
+- **Catalog.** The ingredient catalog grows from 10 to 30 common ingredients with aliases (`backend/app/catalog.py`). For example, "purified water" and "bottled water" now map to water. The staple set is unchanged (oil, salt, black pepper, water), so nothing new is ever assumed on hand.
+- **Plural fallback.** Lookup stays exact after cleaning, with one narrow addition: if the last word looks plural, its singular is tried, and it maps only when that singular is exactly a catalog name or alias ("bananas" → banana). There is no fuzzy or partial matching; ambiguous words such as "pepper" stay unmapped.
+- **"Can't check".** A recipe ingredient with no catalog id can be checked only against an inventory item with exactly the same name. Without one it gets the status `cant_check`. It is never counted as missing, never offered for the grocery list, and is left out of `match_pct`.
+- **Percentage.** `match_pct` is now present ÷ *checkable* required ingredients. It is `null` when none can be checked; before this change it was 100 when there was nothing to count.
+- **Response fields.** `RecipeMatch` gains `required_count`, `checkable_count` and `cant_check`. The recipe card shows the basis ("Match based on 2 of 4 required ingredients") and a "Can't check" line. The full recipe view shows a "Can't check · not in catalog" badge.
+- **Ranking.** Recipes are first grouped by coverage:
+  - at least half the required ingredients checkable;
+  - fewer than half;
+  - none.
+
+  Within a group the earlier order is kept (percentage, then missing, shortages, time and title), with fewer can't-check lines breaking a tie on percentage. Recipes in the low-coverage group get a reason saying so.
+- **Simulated demo list.** Its unmapped example changed from "bell pepper" (now in the catalog) to "fresh basil", so the "not in catalog" path stays visible in simulated mode.
+
+Rationale: external recipes (SKH-10b) will contain ingredients the catalog doesn't know. Counting those as missing would understate matches and send items to the grocery list that the user may already have. Leaving them out of the percentage without the grouping would let "1 of 8 checkable, 100%" outrank a fully checked recipe. Real AI scans (ADR-037) returned orange and purified water as "not in catalog", which the expansion fixes.
+
+Consequences:
+- The four seed recipes' scores and order are unchanged (tested). Their required ingredients are all in the catalog. Garlic Zucchini Rice now has one optional uncatalogued line (fresh basil; see ADR-039), so the state can be shown in the demo. Required "can't check" lines are exercised by synthetic test recipes.
+- Deductions, grocery logic and the legacy `GET /api/recipes` adapter (not used by the UI) are unchanged.
+
+## ADR-039 — Saved inventory after the catalog grew; one normalization on both sides (M4.2 follow-up, Dec 3, 2026)
+Decision:
+- **Conflicts.** Inventory items saved before the catalog grew were stored without an ingredient id. Some of them now resolve to an ingredient that another item already counts as, for example "purified water" next to "water", or "banana" next to "bananas". Such a group is now an *inventory conflict*, not a request error (it used to be HTTP 422 on every recipe endpoint).
+- **Explicit duplicates.** Two items with the same explicit ingredient id, or the same uncatalogued name, are still rejected (422). The frontend never creates those.
+- **No automatic choices.** The backend never picks, merges or drops an item for the user:
+  - Matching treats the ingredient as "have it, amount not compared", or missing if every item in the group is used up.
+  - Matching and deduction responses list the conflicts (`inventory_conflicts`).
+  - The deduction preview skips that ingredient (`skip_inventory_conflict`), so nothing is deducted.
+  - Grocery → My Kitchen refuses to add to a conflicting ingredient, with a message asking the user to choose first.
+- **Resolving in My Kitchen.** One notice per conflict; nothing changes until the user confirms one of two options:
+  - **Combine into one:** only for two available items whose amounts the backend can add (`POST /api/quantities/combine`: same kind of unit, both known). The sum is previewed first.
+  - **Keep separate:** the user picks the item that counts for recipes. The others keep their amounts, are marked "Kept separate", and are sent as `link_to_catalog: false`, so their names are never looked up again.
+
+  Unknown amounts and incompatible units are never combined. No item is removed except the merged half of a confirmed Combine.
+- **One normalization.** The frontend's name lookup (`frontend/src/format.ts`) now follows exactly the backend rules: hyphen-free variants and the plural fallback. Adding, scanning and moving items key existing kitchen items by the ingredient they count as with the current catalog, so they update an old item instead of creating a new conflict.
+- **Parity check.** `shared/normalization-cases.json` (generated by the backend tests, 593 cases) is checked by pytest (it must match `catalog.py`) and by `npm run check:normalization`, which runs the real frontend code on the same cases. Before this change the frontend disagreed on 88 of them, including a mismatch that predates M4.2: hyphen-free names such as "long grain white rice".
+- **Demo recipe (owner-approved).** Garlic Zucchini Rice gains "fresh basil" as an optional garnish. It isn't in the catalog, and its amount is unknown ("a few leaves, to garnish"). The last step now says "topped with torn basil if using". Optional uncatalogued lines are listed separately (`optional_cant_check`) and shown on the card as "Optional · can't check". They never affect counts, the percentage, missing items, grocery suggestions or deductions (tested).
+
+Rationale: the Pi's browser keeps demo inventory saved before M4.2, and the real AI tests saved "purified water". Without this, one such pair would make the Recipes screen fail. Data has to survive the catalog change without guesses, and frontend and backend must agree on what a name means.
