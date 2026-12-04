@@ -489,3 +489,9 @@ input[type="checkbox"], input[type="radio"] { width: 26px; height: 26px; flex: n
 .conflict-result { margin: 14px 0 0; font-size: 1.05rem; }
 .conflict-choice { border: 0; margin: 14px 0 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
 .conflict-choice legend { font-weight: 650; margin-bottom: 6px; }
+/* Recipe attribution and provider status (ADR-040) */
+.attribution { display: grid; grid-template-columns: max-content 1fr; gap: 2px 12px; margin: 0 0 6px; }
+.attribution dt { font-size: .8rem; text-transform: uppercase; letter-spacing: .05em; color: var(--muted); align-self: center; }
+.attribution dd { margin: 0; }
+.sources-line { display: flex; flex-wrap: wrap; gap: 4px 14px; margin: 0 0 6px; }
+.sources-line .source-down { color: var(--warn); }

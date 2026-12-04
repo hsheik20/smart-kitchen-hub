@@ -107,7 +107,17 @@ export interface RecipeMatch {
   rating: RecipeRating | null
 }
 
+/** How one recipe provider answered (ADR-040). */
+export interface SourceStatus {
+  provider: string
+  name: string
+  state: 'ok' | 'off' | 'unavailable'
+  recipe_count: number | null
+  message: string
+}
+
 export interface MatchResponse {
+  sources: SourceStatus[]
   matches: RecipeMatch[]
   unmapped_inventory: string[]
   inventory_conflicts: InventoryConflict[]
@@ -122,12 +132,14 @@ export interface MatchRequest {
   servings: number | null
 }
 
+/** Creator, publisher and provider are separate roles; unknown ones are null, never guessed (ADR-040). */
 export interface RecipeSource {
-  provider: string
+  provider: string                  // provider id, also the recipe-id namespace ("seed")
   provider_recipe_id: string | null
-  name: string
+  name: string                      // provider display name
   url: string | null
-  author: string | null
+  creator: string | null            // renamed from `author` (M4.1a)
+  publisher: string | null
   license_note: string | null
   instruction_display_allowed: boolean
   retrieved_at: string | null

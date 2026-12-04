@@ -11,7 +11,7 @@ from decimal import Decimal
 from enum import Enum
 from typing import Literal, Optional
 
-from pydantic import BaseModel, ConfigDict, Field, HttpUrl, model_validator
+from pydantic import AliasChoices, BaseModel, ConfigDict, Field, HttpUrl, model_validator
 
 from .units import UNITS
 
@@ -65,11 +65,17 @@ class Ingredient(BaseModel):
 
 # ------------------------------------------------------------------- recipes
 class RecipeSource(BaseModel):
-    provider: str
-    provider_recipe_id: Optional[str] = None
-    name: str
+    """Where a recipe comes from (ADR-040). Three roles are kept apart and unknown values stay None:
+    the *creator* who wrote it, the *publisher* that first published it, and the *provider* (API or
+    dataset) this hub got it from, named by `name`."""
+
+    provider: str                              # provider id, also the recipe-id namespace ("seed", "themealdb")
+    provider_recipe_id: Optional[str] = None   # the provider's own id, without the namespace
+    name: str                                  # provider display name
     url: Optional[HttpUrl] = None
-    author: Optional[str] = None
+    # `author` was renamed to `creator` on Dec 3 (M4.1a); the old key is still accepted on input.
+    creator: Optional[str] = Field(default=None, validation_alias=AliasChoices("creator", "author"))
+    publisher: Optional[str] = None
     license_note: Optional[str] = None
     instruction_display_allowed: bool
     retrieved_at: Optional[datetime] = None
@@ -246,7 +252,17 @@ class MatchRequest(BaseModel):
     servings: Optional[int] = Field(default=None, ge=1, le=30)
 
 
+class SourceStatus(BaseModel):
+    """How one recipe provider answered this request (ADR-040). Shown quietly in the UI."""
+    provider: str
+    name: str
+    state: Literal["ok", "off", "unavailable"]
+    recipe_count: Optional[int] = None    # recipes this provider contributed; None when unavailable
+    message: str
+
+
 class MatchResponse(BaseModel):
+    sources: list[SourceStatus] = []      # one entry per provider (ADR-040)
     matches: list[RecipeMatch]
     unmapped_inventory: list[str]   # inventory names not in the catalog; kept, never dropped
     inventory_conflicts: list[InventoryConflict] = []   # ADR-039; empty unless old saved data needs a choice

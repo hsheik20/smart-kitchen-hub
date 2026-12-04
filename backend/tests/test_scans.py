@@ -147,7 +147,7 @@ def test_corrected_suggestions_save_and_match():
     assert r.status_code == 200
     body = r.json()
     assert body["unmapped_inventory"] == ["fresh basil"]                    # kept, reported, not matched
-    bowl = next(m for m in body["matches"] if m["recipe_id"] == "chicken-rice-bowl")
+    bowl = next(m for m in body["matches"] if m["recipe_id"] == "seed:chicken-rice-bowl")
     status = {c["ingredient_id"]: c["status"] for c in bowl["checks"]}
     assert status["chicken"] == "have_enough" and status["rice"] == "have_enough"
     assert status["zucchini"] == "missing"

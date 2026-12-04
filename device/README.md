@@ -56,6 +56,23 @@ The code lives in `~/smart-kitchen-hub`. Check your OS release first: `cat /etc/
 
 To leave the kiosk, press Alt+F4 (with a keyboard attached), use the taskbar, or sign in over SSH and run `pkill chromium`.
 
+## Backing up the kiosk's saved data (before storage migrations)
+The app's demo data (My Kitchen, grocery list, preferences, cooking position, undo record) lives in Chromium's Local Storage on the Pi. It is private: keep backups on the Pi, outside the repository, and never upload them.
+
+Taking a backup:
+1. Stop the kiosk browser so its data is written out: `kill $(pgrep -o -x chromium)`. Wait until `pgrep -x chromium` prints nothing.
+2. Copy the data folder into a private, dated folder with checksums:
+   ```sh
+   B=~/skh-backups/<date>-<reason>; mkdir -p "$B"; chmod 700 ~/skh-backups "$B"
+   cp -a ~/.config/chromium/Default/"Local Storage" "$B/"; rm -f "$B/Local Storage/leveldb/LOCK"
+   (cd "$B" && find "Local Storage" -type f -print0 | sort -z | xargs -0 sha256sum > SHA256SUMS)
+   ```
+3. Start the kiosk again: `setsid -f ~/smart-kitchen-hub/device/kiosk.sh >/dev/null 2>&1 </dev/null`.
+
+Restoring: stop the browser (step 1), then move the current folder aside: `mv ~/.config/chromium/Default/"Local Storage" ~/.config/chromium/Default/"Local Storage.before-restore"`. Copy the backup's `Local Storage` back with `cp -a`, then start the kiosk (step 3). Each backup folder has its own `RESTORE.txt`.
+
+The first backup, `~/skh-backups/2026-12-03-pre-m41a`, was taken before storage v3 (M4.1a). Besides the byte-exact copy, it holds a readable `skh-state-v2.json` for checking.
+
 ## Updating
 Re-run the rsync from the Mac (or `git pull` if the Pi has a clone), then on the Pi:
 ```sh

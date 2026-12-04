@@ -1,0 +1,38 @@
+{
+  "_comment": "Synthetic test fixture shaped like the browser's saved demo data (localStorage 'skh.state', version 2) before M4.1a: recipe ids are bare. Not real user data.",
+  "version": 2,
+  "inventory": [
+    {"id": "inv-1", "ingredient_id": "chicken", "display_name": "chicken", "availability": "available",
+     "quantity": {"amount": "450", "unit": "g", "accuracy": "exact"}, "low_stock_threshold": {"amount": "100", "unit": "g", "accuracy": "exact"},
+     "created_at": "2026-11-25T18:00:00.000Z", "updated_at": "2026-12-01T19:30:00.000Z"},
+    {"id": "inv-2", "ingredient_id": null, "display_name": "purified water", "availability": "available",
+     "quantity": {"amount": null, "unit": null, "accuracy": "unknown"}, "low_stock_threshold": null,
+     "created_at": "2026-11-29T20:14:05.000Z", "updated_at": "2026-11-29T20:14:05.000Z"},
+    {"id": "inv-3", "ingredient_id": "rice", "display_name": "rice", "availability": "out",
+     "quantity": {"amount": null, "unit": null, "accuracy": "unknown"}, "low_stock_threshold": null,
+     "created_at": "2026-11-25T18:00:00.000Z", "updated_at": "2026-12-01T19:31:00.000Z"}
+  ],
+  "groceries": [
+    {"id": "g-1", "ingredient_id": "onion", "display_name": "onion", "quantity": {"amount": "1", "unit": "each", "accuracy": "exact", "display_text": "1 small"},
+     "purchased": false, "purchased_at": null, "transferred_at": null, "source": "recipe_missing",
+     "recipe_id": "sweet-potato-skillet", "recipe_title": "Sweet Potato Skillet", "note": null,
+     "created_at": "2026-11-30T17:00:00.000Z", "updated_at": "2026-11-30T17:00:00.000Z"},
+    {"id": "g-2", "ingredient_id": "garlic", "display_name": "garlic", "quantity": {"amount": "2", "unit": "clove", "accuracy": "exact"},
+     "purchased": true, "purchased_at": "2026-12-01T18:00:00.000Z", "transferred_at": "2026-12-01T18:01:00.000Z", "source": "recipe_shortfall",
+     "recipe_id": "zucchini-rice", "recipe_title": "Garlic Zucchini Rice", "note": "Amount still needed",
+     "created_at": "2026-11-30T17:05:00.000Z", "updated_at": "2026-12-01T18:01:00.000Z"},
+    {"id": "g-3", "ingredient_id": null, "display_name": "dish soap", "quantity": {"amount": null, "unit": null, "accuracy": "unknown"},
+     "purchased": false, "purchased_at": null, "source": "manual",
+     "recipe_id": null, "recipe_title": null, "note": null,
+     "created_at": "2026-11-30T17:10:00.000Z", "updated_at": "2026-11-30T17:10:00.000Z"}
+  ],
+  "lastDeduction": {
+    "recipe_title": "Simple Chicken & Vegetable Rice Bowl",
+    "batch": {"id": "batch-1", "recipe_id": "chicken-rice-bowl", "servings_cooked": 2, "created_at": "2026-12-01T19:31:00.000Z",
+      "lines": [{"inventory_item_id": "inv-1", "ingredient_id": "chicken", "display_name": "boneless chicken breast",
+                 "before": {"quantity": {"amount": "750", "unit": "g", "accuracy": "exact"}, "availability": "available"},
+                 "after": {"quantity": {"amount": "450", "unit": "g", "accuracy": "exact"}, "availability": "available"}}]}
+  },
+  "prefs": {"devicePreview": true, "servings": 3, "maxMinutes": 45, "assumeStaples": true,
+            "lastCooking": {"recipeId": "sheet-pan-chicken", "title": "Sheet-Pan Chicken and Sweet Potato", "step": 3}}
+}

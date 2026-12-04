@@ -328,7 +328,7 @@ await check('v1 storage migrates (inventory kept, empty grocery list)', async ()
   await load('#/kitchen')
   const s = await ev('__t.state()')
   return [s.version, s.inventory.length, s.groceries.length, s.prefs.servings]
-}, (v) => v[0] === 2 && v[1] === 1 && v[2] === 0 && v[3] === 3)
+}, (v) => v[0] === 3 && v[1] === 1 && v[2] === 0 && v[3] === 3)
 
 // ---------------------------------------------------------------- 6. inventory saved before the catalog grew (ADR-039)
 // The backend test fixture (browser v2 data saved before M4.2) plus one compatible pair for "Combine".
@@ -380,9 +380,36 @@ await check('conflict: unknown amount is never combined; water resolved, all con
 await shot('24-kitchen-resolved'); await measure('kitchen-resolved')
 await check('after resolving: Recipes have no conflict notice and kept-separate items are not used', async () => {
   await hash('#/recipes'); await sleep(400)
-  return [await ev(`__t.all('.banner strong').map(s=>s.textContent).includes('Some items in My Kitchen need a choice')`), await ev(`__t.q('.hint').textContent`)]
+  return [await ev(`__t.all('.banner strong').map(s=>s.textContent).includes('Some items in My Kitchen need a choice')`), await ev(`__t.all('.hint').map(h=>h.textContent).find(t=>t.startsWith('Not used for matching')) ?? ''`)]
 }, (v) => v[0] === false && v[1].includes('bananas') && v[1].includes('purified water') && v[1].includes('tofu'))
 await viewport(1280, 720)
+
+// ---------------------------------------------------------------- 7. provider registry: namespaced ids (M4.1a, ADR-040)
+const v2Saved = JSON.parse(readFileSync(new URL('./fixtures/saved_state_v2_pre_m41a.json', import.meta.url), 'utf8'))
+delete v2Saved._comment
+await check('v2 saved data (bare recipe ids) opens as v3 with kitchen, grocery, cooking and undo history kept', async () => {
+  await ev(`localStorage.setItem('skh.state', ${JSON.stringify(JSON.stringify(v2Saved))})`)
+  await load('#/')
+  const s = await ev('__t.state()')
+  const tile = await ev(`__t.all('a.tile').map(a=>a.getAttribute('href')).find(h=>h.startsWith('#/cook/'))`)
+  return [s.version, s.inventory.length, JSON.stringify(s.inventory) === JSON.stringify(v2Saved.inventory), s.groceries.map(g=>g.recipe_id).join(),
+    s.prefs.lastCooking.recipeId, s.prefs.lastCooking.step, s.lastDeduction.batch.recipe_id, tile]
+}, (v) => v[0] === 3 && v[1] === 3 && v[2] === true && v[3] === 'seed:sweet-potato-skillet,seed:zucchini-rice,' && v[4] === 'seed:sheet-pan-chicken'
+  && v[5] === 3 && v[6] === 'seed:chicken-rice-bowl' && v[7] === '#/cook/seed%3Asheet-pan-chicken/3')
+await check('continue cooking opens the migrated recipe at the saved step', async () => {
+  await ev(`__t.all('a.tile').find(a=>a.getAttribute('href').startsWith('#/cook/')).click()`); await sleep(900)
+  return [await ev('location.hash'), await ev(`document.body.textContent.includes('Sheet-Pan Chicken and Sweet Potato')`), await ev(`document.body.textContent.includes('Something went wrong')`)]
+}, (v) => v[0] === '#/cook/seed%3Asheet-pan-chicken/3' && v[1] === true && v[2] === false)
+await check('an old bare-id link still opens the recipe, with creator and provider shown and no invented publisher', async () => {
+  await hash('#/recipe/chicken-rice-bowl'); await sleep(400)
+  const dts = await ev(`__t.all('.attribution dt').map(e=>e.textContent)`), dds = await ev(`__t.all('.attribution dd').map(e=>e.textContent)`)
+  return [await ev(`__t.q('h1').textContent`), dts.join('|'), dds.join('|')]
+}, (v) => v[0].includes('Chicken & Vegetable Rice Bowl') && v[1] === 'Creator|Provider' && v[2] === 'Smart Kitchen Hub project (sample data)|Smart Kitchen Hub sample recipes')
+await check('recipes show a quiet source-status line; cards link with namespaced ids', async () => {
+  await hash('#/recipes'); await sleep(400)
+  return [await ev(`__t.q('.sources-line').textContent.replace(/\\s+/g,' ').trim()`), await ev(`__t.all('.recipe-card a.btn-primary').map(a=>a.getAttribute('href'))`)]
+}, (v) => v[0] === 'Recipe sources:Smart Kitchen Hub sample recipes · 4' && v[1].length === 4 && v[1].every((h) => h.startsWith('#/recipe/seed%3A')))
+await shot('25-recipes-sources'); await measure('recipes-sources')
 
 log.push('', 'LAYOUT (page = .main overflow; inner = regions that scroll inside their panel):', ...Object.entries(layout).map(([k, v]) => `  ${k}: ${JSON.stringify(v)}`))
 log.push('', 'CONSOLE / EXCEPTIONS:', ...(problems.length ? problems : ['  none']))

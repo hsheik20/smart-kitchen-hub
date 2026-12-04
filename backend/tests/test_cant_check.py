@@ -188,6 +188,6 @@ def test_basil_is_never_deducted_or_sent_to_grocery():
     basil = next(l for l in r.json()["lines"] if l["display_name"] == "fresh basil")
     assert basil["include"] is False and basil["status"] == "skip_not_in_inventory"
     body = client.post("/api/recipes/match", json={"inventory": []}).json()
-    zr = next(m for m in body["matches"] if m["recipe_id"] == "zucchini-rice")
+    zr = next(m for m in body["matches"] if m["recipe_id"] == "seed:zucchini-rice")
     grocery_candidates = [c["display_name"] for c in zr["checks"] if c["status"] == "missing"]   # what the UI offers
     assert "fresh basil" not in grocery_candidates and zr["required_count"] == 5

@@ -8,7 +8,8 @@
     "build": "tsc -b && vite build",
     "preview": "vite preview",
     "walkthrough": "node scripts/walkthrough.mjs",
-    "check:normalization": "node scripts/check-normalization.mjs"
+    "check:normalization": "node scripts/check-normalization.mjs",
+    "check:storage": "node scripts/check-storage.mjs"
   },
   "dependencies": {
     "react": "^18.3.1",

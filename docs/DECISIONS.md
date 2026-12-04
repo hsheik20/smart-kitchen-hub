@@ -198,3 +198,20 @@ Decision:
 - **Demo recipe (owner-approved).** Garlic Zucchini Rice gains "fresh basil" as an optional garnish. It isn't in the catalog, and its amount is unknown ("a few leaves, to garnish"). The last step now says "topped with torn basil if using". Optional uncatalogued lines are listed separately (`optional_cant_check`) and shown on the card as "Optional · can't check". They never affect counts, the percentage, missing items, grocery suggestions or deductions (tested).
 
 Rationale: the Pi's browser keeps demo inventory saved before M4.2, and the real AI tests saved "purified water". Without this, one such pair would make the Recipes screen fail. Data has to survive the catalog change without guesses, and frontend and backend must agree on what a name means.
+
+## ADR-040 — Recipe provider registry, namespaced recipe ids, separate attribution roles (M4.1a / SKH-10a, Dec 3, 2026)
+Decision:
+- **Registry.** Every recipe endpoint reads recipes through one `RecipeRegistry` (`backend/app/providers/`): the legacy list and detail, the full view, matching, and deduction preview and apply.
+- **Provider interface.** Each provider has an `id` (also its id namespace), a display `name`, `candidates(ingredient_ids)`, `get(local_id)` and `status()`.
+- **Seed provider.** `SeedProvider` serves the four original recipes with no network access. TheMealDB (M4.3) is added as another provider.
+- **Failure isolation:**
+  - when a provider raises while listing candidates, its status says "unavailable" and the other providers' recipes are still returned;
+  - when it raises on `get`, the endpoint answers 503 with a generic message;
+  - internal error text is never sent to the client;
+  - recipes that claim another provider's namespace are ignored.
+- **Source status.** `POST /api/recipes/match` returns `sources` (one `SourceStatus` per provider), and `GET /api/providers` reports the same without slow calls. The Recipes screen shows them on one quiet line ("Recipe sources: Smart Kitchen Hub sample recipes · 4"; the same label is the attribution provider name); an unavailable source is shown in the warning colour.
+- **Namespaced ids.** Recipe ids are `<provider>:<local id>` (`seed:chicken-rice-bowl`, later `themealdb:52772`). A bare id from before the registry is read as a seed id, so old links, saved data and undo records keep working. Malformed ids and unknown providers give 404. The frontend already URL-encodes ids in links and API paths.
+- **Saved data.** Browser storage moves to v3. The migration is pure, idempotent and covers every known version. It rewrites only recipe references: grocery `recipe_id`, the last cooking position and the undo record's `recipe_id`. Kitchen items, grocery history and preferences are kept unchanged.
+- **Attribution.** `RecipeSource.author` is renamed `creator`, and `publisher` is added. The `provider` / `name` pair identifies the provider. Unknown roles stay null, and the full recipe view shows only the known ones. The old `author` key is still accepted on input, and the legacy flat `RecipeResult.author` field (ADR-016) is filled from `creator`.
+
+Rationale: TheMealDB and later sources need one entry point with per-source failure handling. Their ids can collide with seed ids, and their attribution differs (a meal's creator is often unknown; the publisher may be a website). Recipe order and scores are unchanged (tested against the pre-registry path), and the demo still works offline (tested with network access blocked).

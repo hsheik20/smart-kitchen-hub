@@ -117,7 +117,12 @@ export function RecipeScreen({ id }: { id: string }) {
             </div>
           )}
           <div className="source">
-            <strong>Source:</strong> {r.source.name}{r.source.author ? ` · ${r.source.author}` : ''}
+            {/* Creator, publisher and provider are separate roles; unknown ones are left out, never guessed (ADR-040). */}
+            <dl className="attribution">
+              {r.source.creator && <><dt>Creator</dt><dd>{r.source.creator}</dd></>}
+              {r.source.publisher && <><dt>Publisher</dt><dd>{r.source.publisher}</dd></>}
+              <dt>Provider</dt><dd>{r.source.name}</dd>
+            </dl>
             {r.source.license_note && <p className="muted">{r.source.license_note}</p>}
           </div>
         </section>

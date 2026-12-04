@@ -10,16 +10,17 @@ from starlette.concurrency import run_in_threadpool
 
 from .config import cors_origins, static_dir
 from .catalog import BY_ID, INGREDIENTS, clean_text, lookup_id
-from .data import RECIPES, RECIPES_BY_ID
+from .providers import RecipeRegistry, SeedProvider, SourceUnavailable
 from .deductions import preview_deduction
 from .apply import DeductionInputError, UndoConflictError, apply_deduction, combine_quantities, undo_deduction
-from .inventory import InventoryInputError
+from .inventory import InventoryInputError, resolve_inventory
 from .matching import match_recipes
 from .transfer import TransferInputError, plan_transfer
 from .scans import MAX_IMAGE_BYTES, ScanInputError, VisionError, VisionProvider, default_provider, run_scan
 from .camera import CameraAdapter, CameraError, camera_from_env
 from .vision_claude import ClaudeVision, recognition_status, vision_from_env
 from .models import (
+    SourceStatus,
     RecognitionStatus,
     DeductionApplyRequest,
     DeductionApplyResponse,
@@ -45,6 +46,25 @@ from .stock import stock_statuses
 from .units import UNITS
 
 app = FastAPI(title="Smart Kitchen Hub API", version="0.2.0")
+
+# Every endpoint reads recipes through this registry (M4.1a, ADR-040). Seed works offline;
+# external providers (TheMealDB, M4.3) are added here and may fail without breaking the others.
+_REGISTRY = RecipeRegistry([SeedProvider()])
+
+
+def get_registry() -> RecipeRegistry:
+    """Dependency so tests can swap in other providers."""
+    return _REGISTRY
+
+
+def _recipe_or_404(registry: RecipeRegistry, recipe_id: str) -> Recipe:
+    try:
+        recipe = registry.get(recipe_id)
+    except SourceUnavailable as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from None
+    if recipe is None:
+        raise HTTPException(status_code=404, detail="Recipe not found")
+    return recipe
 # Origins come from CORS_ORIGINS (see app/config.py); unset = local dev only. POST is needed for
 # matching, deductions and quantity combining when the frontend is served from another origin.
 app.add_middleware(CORSMiddleware, allow_origins=cors_origins(), allow_methods=["GET", "POST"],
@@ -95,7 +115,7 @@ def to_legacy(recipe: Recipe, **extra) -> RecipeResult:
         title=recipe.title,
         source=recipe.source.name,
         source_url=str(recipe.source.url) if recipe.source.url else None,
-        author=recipe.source.author,
+        author=recipe.source.creator,   # legacy flat field name kept (ADR-016); the creator
         servings=recipe.servings,
         minutes=recipe.total_minutes,
         rating=recipe.rating.value if recipe.rating else None,
@@ -113,10 +133,11 @@ def health():
 
 
 @app.get("/api/recipes", response_model=list[RecipeResult])
-def recipes(ingredients: str = "", max_minutes: Optional[int] = Query(default=None, ge=1, le=1440), servings: Optional[int] = Query(default=None, ge=1, le=30)):
+def recipes(ingredients: str = "", max_minutes: Optional[int] = Query(default=None, ge=1, le=1440), servings: Optional[int] = Query(default=None, ge=1, le=30),
+            registry: RecipeRegistry = Depends(get_registry)):
     pantry = {normalize(x) for x in ingredients.split(",") if normalize(x)}
     out=[]
-    for recipe in RECIPES:
+    for recipe in registry.candidates(sorted({i for x in pantry if (i := lookup_id(x))}))[0]:
         if max_minutes is not None and recipe.total_minutes is not None and recipe.total_minutes > max_minutes:
             continue
         needed=set(_legacy_names(recipe))
@@ -129,20 +150,22 @@ def recipes(ingredients: str = "", max_minutes: Optional[int] = Query(default=No
 
 
 @app.get("/api/recipes/{recipe_id}", response_model=RecipeResult)
-def recipe_detail(recipe_id: str):
-    recipe = RECIPES_BY_ID.get(recipe_id)
-    if recipe is None: raise HTTPException(status_code=404, detail="Recipe not found")
-    return to_legacy(recipe)
+def recipe_detail(recipe_id: str, registry: RecipeRegistry = Depends(get_registry)):
+    return to_legacy(_recipe_or_404(registry, recipe_id))
 
 
 # ------------------------------------------------------------- new endpoints
 @app.get("/api/recipes/{recipe_id}/full", response_model=Recipe)
-def recipe_full(recipe_id: str):
-    """Complete structured recipe (quantities, steps, notes, substitutions, cautions, source)."""
-    recipe = RECIPES_BY_ID.get(recipe_id)
-    if recipe is None:
-        raise HTTPException(status_code=404, detail="Recipe not found")
-    return recipe
+def recipe_full(recipe_id: str, registry: RecipeRegistry = Depends(get_registry)):
+    """Complete structured recipe (quantities, steps, notes, substitutions, cautions, source).
+    Accepts namespaced ids ("seed:chicken-rice-bowl") and legacy bare seed ids."""
+    return _recipe_or_404(registry, recipe_id)
+
+
+@app.get("/api/providers", response_model=list[SourceStatus])
+def providers(registry: RecipeRegistry = Depends(get_registry)):
+    """Status of each recipe provider; makes no slow calls."""
+    return registry.statuses()
 
 
 @app.get("/api/units", response_model=list[UnitInfo])
@@ -164,19 +187,19 @@ def ingredients():
 
 
 @app.post("/api/recipes/match", response_model=MatchResponse)
-def match(request: MatchRequest):
+def match(request: MatchRequest, registry: RecipeRegistry = Depends(get_registry)):
     try:
-        return match_recipes(RECIPES, request)
+        ingredient_ids = sorted(resolve_inventory(request.inventory).by_ingredient_id)
+        recipes, sources = registry.candidates(ingredient_ids)
+        return match_recipes(recipes, request).model_copy(update={"sources": sources})
     except InventoryInputError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from None
 
 
 @app.post("/api/deductions/preview", response_model=DeductionProposal)
-def deductions_preview(request: DeductionPreviewRequest):
+def deductions_preview(request: DeductionPreviewRequest, registry: RecipeRegistry = Depends(get_registry)):
     """Preview only: computes proposed deductions and writes nothing."""
-    recipe = RECIPES_BY_ID.get(request.recipe_id)
-    if recipe is None:
-        raise HTTPException(status_code=404, detail="Recipe not found")
+    recipe = _recipe_or_404(registry, request.recipe_id)
     try:
         return preview_deduction(recipe, request.inventory, request.servings_cooked)
     except InventoryInputError as exc:
@@ -184,12 +207,10 @@ def deductions_preview(request: DeductionPreviewRequest):
 
 
 @app.post("/api/deductions/apply", response_model=DeductionApplyResponse)
-def deductions_apply(request: DeductionApplyRequest):
+def deductions_apply(request: DeductionApplyRequest, registry: RecipeRegistry = Depends(get_registry)):
     """Apply only the confirmed lines of a server-recomputed preview. Returns the updated
     inventory and an undo snapshot; stores nothing (inventory lives with the client, ADR-017)."""
-    recipe = RECIPES_BY_ID.get(request.recipe_id)
-    if recipe is None:
-        raise HTTPException(status_code=404, detail="Recipe not found")
+    recipe = _recipe_or_404(registry, request.recipe_id)
     try:
         return apply_deduction(recipe, request.inventory, request.servings_cooked, request.include)
     except (InventoryInputError, DeductionInputError) as exc:

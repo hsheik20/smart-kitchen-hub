@@ -59,6 +59,16 @@ export function RecipesScreen() {
                   same ingredient. Until you choose, recipes treat them as “have it, amount not checked”.
                 </Banner>
               )}
+              {data.sources.length > 0 && (
+                <p className="hint sources-line">
+                  <span>Recipe sources:</span>
+                  {data.sources.map((s) => (
+                    <span key={s.provider} className={s.state === 'ok' ? '' : 'source-down'} title={s.message}>
+                      {s.state === 'ok' ? `${s.name} · ${s.recipe_count ?? 0}` : `${s.name}: ${s.state === 'off' ? 'off' : 'unavailable right now'}`}
+                    </span>
+                  ))}
+                </p>
+              )}
               {data.unmapped_inventory.length > 0 && (
                 <p className="hint">Not used for matching (not in catalog): {data.unmapped_inventory.join(', ')}</p>
               )}

@@ -17,7 +17,7 @@ Status markers: **[built]** exists in code today, **[sim]** simulated stand-in, 
             +---------------------------+-----------------------------+
             v                                                         v
    [Inventory service] <-- transactions log (SQLite)        [Recipe matching & ranking] <-- [Recipe providers]
-     |   ^      low-stock check                                       |       seed [built], TheMealDB [planned]
+     |   ^      low-stock check                                       |       seed [built], TheMealDB [planned]   (via the provider registry)
      |   |                                                            v
      |   +-- confirm/undo deductions <-- [Recipe completion]   [Full recipe view] + [Guided cooking mode]
      |                                                                |   (same structured Recipe record)
@@ -31,7 +31,7 @@ On a Mac (or wherever `SKH_CAMERA` is unset) photo upload replaces capture. Reco
 - **Camera adapter** [built Nov 25, ADR-032/036] — `backend/app/camera.py` runs the Pi's `rpicam-still` as a subprocess and reads the JPEG from stdout (no file, no Pi Python packages). Enabled only by `SKH_CAMERA=rpicam`; elsewhere it reports "not configured" and the UI offers upload. *(Supersedes the original plan of a separate Picamera2 uploader in `device/`.)* `device/` now holds the Pi deployment files (ADR-031).
 - **Backend API** [built] — FastAPI. Validates all inputs with Pydantic, orchestrates adapters, owns all business rules (matching, units, deductions).
 - **Scans and vision** [partly built, ADR-035] — `backend/app/scans.py`: `run_scan(image, source, provider)` validates the image by signature and size in memory and asks a `VisionProvider` for labels, mapped to catalog ingredients (unmapped kept). `MockVision` [sim, built] returns a fixed demo list for every photo, with no confidence or quantities. `ClaudeVision` [built Nov 29; tested with mocked responses and with real scans on the Pi] in `backend/app/vision_claude.py` sends one image per scan to the Claude Messages API, with a JSON schema for the output (name, visible/uncertain, evidence; no amounts or confidence). It is off by default and opt-in per request (`recognition=claude`); failures are returned as errors, never replaced by simulated results (ADR-037). Neither provider writes inventory.
-- **Recipe providers** [partial] — `RecipeProvider` interface returning canonical `Recipe` objects. `SeedProvider` (original recipes; currently a plain list in `data.py`), `TheMealDBProvider` [planned]. Providers declare instruction-display permission per recipe.
+- **Recipe providers** [registry built Dec 3, ADR-040] — `backend/app/providers/`: `RecipeProvider` interface returning canonical `Recipe` objects with namespaced ids (`seed:…`). `RecipeRegistry` is the only way endpoints get recipes; it isolates a failing provider and reports a `SourceStatus` per provider. `SeedProvider` [built] wraps the original recipes in `data.py` and works offline. `TheMealDBProvider` [planned, M4.3]. Providers declare instruction-display permission per recipe; attribution keeps creator, publisher and provider separate.
 - **Ingredient catalog & normalizer** [built, small] — `catalog.py`: 30 ingredients with aliases and staple flags, plus a narrow plural fallback (SKH-30, ADR-038). Recipe ingredients outside the catalog are reported as "can't check" by `matching.py`, not as missing, and are left out of the match percentage.
 - **Unit service** [built] — `units.py`/`quantities.py`: canonical units, same-dimension conversions only (mass, volume; count units match identically).
 - **Matcher/ranker** [built] — quantity-aware matching with shortfalls, servings scaling and ranking reasons (`matching.py`); top-N and the "can't check" state are planned (SKH-29/30).
@@ -48,7 +48,7 @@ backend/app/
   main.py              app factory, router registration
   schemas/             quantity.py, recipe.py, scan.py, inventory.py, grocery.py
   services/            normalize.py, units.py, matching.py, inventory.py, grocery.py
-  providers/           base.py, seed.py, themealdb.py
+  providers/           base.py, seed.py, registry.py [built]; themealdb.py [planned, M4.3]
   vision/              base.py, mock.py, <service>.py
   routers/             recipes.py, scans.py, inventory.py, grocery.py
   db.py                SQLite connection/migrations (P1)

@@ -67,6 +67,7 @@ Priorities: **P0** end-to-end scan → confirm → match → full recipe view �
 | Discovery | Ingredient catalog | Implemented | `GET /api/ingredients`; 30 ingredients with aliases and staple flags (M4.2, ADR-038) |
 | Discovery | "Can't check" ingredients | Implemented; verified by touch on the Pi (Dec 3) | Recipe ingredients outside the catalog are shown as **Can't check**, never as missing; the match % uses only checkable ingredients, and each card says how many ("Match based on 2 of 4 required ingredients"). Garlic Zucchini Rice has an optional garnish outside the catalog (fresh basil, amount not stated), shown as "Optional · can't check"; it never changes counts, the %, missing items or grocery suggestions |
 | My Kitchen | Items saved before the catalog grew | Implemented; verified on the Pi (Dec 3) | Old items that now count as the same ingredient (e.g. "water" + "purified water") no longer break recipes. My Kitchen asks you to **Combine** (only when both amounts are known and compatible) or **Keep separate**; nothing changes until you confirm (ADR-039) |
+| Discovery | Recipe provider registry | Implemented; verified on the Pi touchscreen (Dec 3) | All recipe endpoints go through one registry; ids are namespaced (`seed:…`; old bare ids still work); a failing source never breaks the others; the Recipes screen shows a quiet "Recipe sources" line; recipes show creator / publisher / provider, unknown ones left out (ADR-040). Only the sample-recipe source exists until TheMealDB (M4.3) |
 | Discovery | Preferences, external provider, ratings | Planned | Sample recipes have no ratings; UI says "No ratings" |
 | Viewing & cooking | Full recipe view | Implemented | `GET /api/recipes/{id}/full`: amounts (scaled when servings differ), preparation, substitutions, directions, step safety notes, food-safety cautions, notes, source/licence note, per-ingredient kitchen status |
 | Viewing & cooking | Guided cooking | Implemented | One step at a time, large Previous/Next, tappable progress bar, step ingredients with amounts, safety notes, arrow keys; links to/from the full recipe; "Continue cooking" on Home |
@@ -141,6 +142,7 @@ Browser walkthrough (repeatable; no extra dependencies, needs a local Chrome): w
 cd frontend
 npm run walkthrough      # screenshots + report to <system tmp>/skh-walkthrough; exits 1 on any failure
 npm run check:normalization   # frontend name lookup must equal the backend's on shared/normalization-cases.json
+npm run check:storage         # saved-data migrations (v1/v2 → v3) on representative old data
 ```
 It covers the cooking and grocery journeys (including grocery → My Kitchen and double-count prevention), the photo scan at the Pi's 1024×564 size (rejected fake image, preview, simulated labels, corrections, save, nothing stored), refresh persistence, undo (including the refused-after-edit case), reset, storage migration, overflow and touch-target checks, device preview, kiosk and a 390×844 phone layout. Camera capture itself needs the Pi; on a Mac the walkthrough checks that upload is offered instead. Set `CHROME_PATH` if Chrome is not at the macOS default location, and `BASE_URL` to test another frontend origin (e.g. `BASE_URL=http://127.0.0.1:4173/` for `npm run preview`).
 
@@ -196,6 +198,7 @@ Implemented:
 - `GET /api/recipes?ingredients=chicken,zucchini&max_minutes=45&servings=2` — match seed recipes
 - `GET /api/recipes/{id}` — single recipe (note: returns `match_pct: 0` and empty matched/missing; unused by the UI)
 - `GET /api/ingredients` — ingredient catalog (ids, aliases, staple flags)
+- `GET /api/providers` — status of each recipe source (ADR-040); recipe ids are namespaced (`seed:chicken-rice-bowl`), bare ids still accepted
 - `POST /api/recipes/match` — quantity-aware matching; body `{inventory: [...], assume_staples, max_minutes, servings}`; stores nothing
 - `POST /api/deductions/preview` — proposed deductions for a recipe; body `{recipe_id, servings_cooked, inventory: [...]}`; **preview only, writes nothing**
 - `GET /api/recipes/{id}/full` — complete structured recipe (used by the full recipe view and guided cooking)

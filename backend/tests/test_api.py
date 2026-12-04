@@ -12,7 +12,7 @@ def test_matching_and_missing():
     r=client.get('/api/recipes', params={'ingredients':'chicken breast, white rice, zucchini, oil, salt'})
     assert r.status_code==200
     data=r.json()
-    assert data[0]['id']=='chicken-rice-bowl'
+    assert data[0]['id']=='seed:chicken-rice-bowl'
     assert data[0]['match_pct']==100
     assert data[0]['missing']==[]
     assert data[0]['rating'] is None
@@ -68,7 +68,7 @@ def test_match_endpoint():
     assert r.status_code == 200
     body = r.json()
     top = body['matches'][0]
-    assert top['recipe_id'] == 'chicken-rice-bowl' and top['match_pct'] == 100
+    assert top['recipe_id'] == 'seed:chicken-rice-bowl' and top['match_pct'] == 100
     assert top['shortages'] == ['boneless chicken breast']
     chicken = next(c for c in top['checks'] if c['ingredient_id'] == 'chicken')
     assert chicken['shortfall'] == {'amount': '50', 'unit': 'g', 'accuracy': 'exact', 'display_text': None}

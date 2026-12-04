@@ -18,9 +18,10 @@ from .models import Recipe
 
 SAMPLE_SOURCE: dict[str, Any] = {
     "provider": "seed",
-    "name": "Smart Kitchen Hub original sample recipe",
+    "name": "Smart Kitchen Hub sample recipes",   # same label as the provider (SeedProvider.name)
     "url": None,
-    "author": "Smart Kitchen Hub project (sample data)",
+    "creator": "Smart Kitchen Hub project (sample data)",
+    "publisher": None,   # never published anywhere else
     "license_note": (
         "Original sample data written for this TCSS 490 student project. Not scraped "
         "or adapted from a published recipe. Quantities are illustrative and not kitchen-tested."
