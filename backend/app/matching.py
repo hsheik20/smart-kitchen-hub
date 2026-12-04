@@ -16,6 +16,7 @@ from decimal import Decimal
 from typing import Optional
 
 from .catalog import BY_ID
+from .providers.tinyplates_parse import THERMOMIX_FAMILY
 from .inventory import ResolvedInventory, resolve_inventory
 from .models import (
     Availability,
@@ -116,6 +117,9 @@ def match_recipe(
     cannot = [c.display_name for c in required if c.status in ("have_unknown_amount", "have_incompatible_unit")]
     assumed = [c.display_name for c in required if c.status == "assumed_staple"]
     present = sum(1 for c in required if c.status in PRESENT)
+    # Kitchen ingredients actually used (not staples assumed on hand): "substantial" dishes use 2 or more.
+    uses = len({c.ingredient_id for c in required if c.ingredient_id and c.status in PRESENT and c.status != "assumed_staple"
+                and not (BY_ID.get(c.ingredient_id) and BY_ID[c.ingredient_id].is_staple)})
 
     reasons: list[str] = []
     if required and checkable == 0:
@@ -130,6 +134,8 @@ def match_recipe(
     if coverage_group(checkable, len(required)) == 1:
         reasons.append(f"Only {checkable} of {len(required)} required ingredients can be checked; "
                        "ranked after recipes that can be checked more fully")
+    if uses == 1 and inventory.kitchen_size >= 2:
+        reasons.append("Uses only 1 of your ingredients; dishes using more of them are listed first")
     if shortages:
         reasons.append(f"Not enough: {', '.join(shortages)}")
     if cannot:
@@ -148,6 +154,8 @@ def match_recipe(
         reasons.append(f"Needs a choice in My Kitchen (several items count as the same ingredient): {', '.join(conflicted)}")
     if servings is not None and factor is None:
         reasons.append("Recipe servings unknown; amounts shown as written")
+    if recipe.special_equipment:
+        reasons.append(f"Needs special equipment: {', '.join(recipe.special_equipment)}")
     if recipe.source.is_sample_data:
         reasons.append("Original sample recipe (demo data)")
 
@@ -170,6 +178,8 @@ def match_recipe(
         shortages=shortages,
         cannot_compare=cannot,
         assumed_staples=assumed,
+        kitchen_uses=uses,
+        special_equipment=recipe.special_equipment,
         rank_reasons=reasons,
         rating=recipe.rating,
     )
@@ -184,7 +194,10 @@ def match_recipes(recipes: list[Recipe], request: MatchRequest) -> MatchResponse
     ]
     # Coverage group first (ADR-038); within a group the pre-M4.2 order is kept, with fewer
     # can't-check ingredients breaking ties (a no-op when every ingredient is in the catalog).
-    matches.sort(key=lambda m: (coverage_group(m.checkable_count, m.required_count),
+    # Within a coverage group, dishes using 2+ of the kitchen's own ingredients come before ones using
+    # 0-1 (ADR-042), so "how to cook rice" doesn't crowd out real dishes; nothing is excluded.
+    matches.sort(key=lambda m: (coverage_group(m.checkable_count, m.required_count), 0 if m.kitchen_uses >= 2 else 1,
+                                1 if THERMOMIX_FAMILY & set(m.special_equipment) else 0,   # standard recipes first
                                 -(m.match_pct if m.match_pct is not None else -1), len(m.cant_check),
                                 len(m.missing), len(m.shortages),
                                 m.total_minutes if m.total_minutes is not None else 10**6, m.title))

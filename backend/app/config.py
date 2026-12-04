@@ -65,11 +65,11 @@ def static_dir() -> Path | None:
     return parse_static_dir(os.environ.get("SKH_STATIC_DIR"))
 
 
-KNOWN_RECIPE_SOURCES = {"themealdb"}
+KNOWN_RECIPE_SOURCES = {"themealdb", "tinyplates"}
 
 
 def parse_recipe_sources(raw: str | None) -> list[str]:
-    """Parse SKH_RECIPE_SOURCES (ADR-041): comma-separated online recipe sources to turn on.
+    """Parse SKH_RECIPE_SOURCES (ADR-041/042): comma-separated online recipe sources to turn on.
 
     Empty/unset → none: only the offline sample recipes, as in tests, CI and on Render. The sample
     recipes are always on. Unknown names fail startup loudly instead of being silently ignored.

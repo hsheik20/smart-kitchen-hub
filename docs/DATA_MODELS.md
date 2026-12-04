@@ -83,6 +83,8 @@ class RecipeSource(BaseModel):
     name: str                           # attribution shown to the user
     url: HttpUrl | None = None          # the recipe's page at the provider
     original_url: HttpUrl | None = None # where the provider says it came from (M4.3, ADR-041)
+    license: str | None = None          # e.g. "CC BY-NC 3.0 ES", from the reviewed source policy (ADR-042)
+    license_url: HttpUrl | None = None
     author: str | None = None           # implemented as `creator` (+ `publisher`), Dec 3, ADR-040
     license_note: str | None = None     # what use is permitted and why
     instruction_display_allowed: bool
@@ -316,3 +318,5 @@ SQLite tables: `ingredients`, `recipes` (canonical JSON document + indexed colum
 | `rating`, `review_count` | `RecipeRating | None` |
 | `minutes` | `total_minutes` |
 | `matched`, `missing`, `match_pct` mixed into the recipe | separate `RecipeMatch` response |
+
+*Dec 3, ADR-042:* `Recipe.language` (two-letter code of the language the steps are written in, when known), `RecipeIngredient.original_text` (the source's own line, original language, at most 200 characters) and `RecipeMatch.kitchen_uses` (distinct non-staple kitchen ingredients the recipe uses; used for ranking) were added. All are optional, so older data stays valid.

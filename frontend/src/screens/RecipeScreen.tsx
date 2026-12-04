@@ -41,6 +41,7 @@ export function RecipeScreen({ id }: { id: string }) {
             <span><Icon name="clock" size={18} /> {minutesLabel(r.total_minutes)}{r.prep_minutes !== null && r.cook_minutes !== null ? ` (prep ${r.prep_minutes} · cook ${r.cook_minutes})` : ''}</span>
             <span><Icon name="users" size={18} /> Serves {r.servings ?? '?'}</span>
             {r.source.is_sample_data && <SampleBadge />}
+            {(r.special_equipment?.length ?? 0) > 0 && <Badge tone="warn" icon="alert">Needs {r.special_equipment!.join(', ')}</Badge>}
             <span className="muted">{r.rating ? `Rated ${r.rating.value}/${r.rating.scale_max} (${r.rating.provider})` : 'No ratings available'}</span>
           </p>
         </div>
@@ -67,7 +68,7 @@ export function RecipeScreen({ id }: { id: string }) {
           {matches.error && <p className="hint">Kitchen check unavailable: {matches.error}</p>}
           <ul className="ing-list">
             {r.ingredients.map((ing, i) => (
-              <li key={`${ing.ingredient_id ?? ing.display_name}`}>
+              <li key={i}>
                 <div className="ing-line">
                   <span className="ing-qty">{shownAmount(ing.quantity, checks[i], scaled)}</span>
                   <span className="ing-label">
@@ -77,6 +78,7 @@ export function RecipeScreen({ id }: { id: string }) {
                   <CheckBadge check={checks[i]} />
                 </div>
                 {scaled && ing.quantity.amount !== null && ing.quantity.display_text && <small className="muted as-written">Recipe says {ing.quantity.display_text}</small>}
+                {ing.original_text && ing.original_text !== ing.display_name && <small className="muted as-written" lang={r.language ?? undefined}>Original: {ing.original_text}</small>}
                 {ing.substitutions.map((s) => (
                   <p key={s.replacement} className="sub"><Icon name="swap" size={16} />Swap: <strong>{s.replacement}</strong>{s.note && ` — ${s.note}`}</p>
                 ))}
@@ -87,6 +89,9 @@ export function RecipeScreen({ id }: { id: string }) {
 
         <section className="panel directions-panel" aria-labelledby="dir-h">
           <h2 id="dir-h">Directions</h2>
+          {r.language && r.language !== 'en' && (
+            <p className="hint original-language">Steps are shown as published, in {languageName(r.language)}. Ingredient names are shown in English as Tiny Plates normalizes them; the original lines are kept under each one.</p>
+          )}
           {canShowSteps ? (
             <ol className="step-list">
               {r.steps.map((s) => (
@@ -101,7 +106,7 @@ export function RecipeScreen({ id }: { id: string }) {
             </ol>
           ) : (
             <Banner tone="info" title="Directions not shown in the app">
-              The source doesn't permit displaying its instructions here.{r.source.url && <> Original recipe: <SourceLink url={r.source.url} />.</>}
+              The source doesn't permit displaying its instructions here.{(r.source.original_url ?? r.source.url) && <> Original recipe: <SourceLink url={(r.source.original_url ?? r.source.url)!} />.</>}
             </Banner>
           )}
 
@@ -124,6 +129,7 @@ export function RecipeScreen({ id }: { id: string }) {
               {r.source.publisher && <><dt>Publisher</dt><dd>{r.source.publisher}</dd></>}
               <dt>Provider</dt><dd>{r.source.name}{r.source.url && !r.source.is_sample_data && <> · <SourceLink url={r.source.url} /></>}</dd>
               {r.source.original_url && <><dt>Original</dt><dd><SourceLink url={r.source.original_url} /></dd></>}
+              {r.source.license && <><dt>Licence</dt><dd>{r.source.license_url ? <SourceLink url={r.source.license_url} label={r.source.license} /> : r.source.license}</dd></>}
             </dl>
             {r.source.license_note && <p className="muted">{r.source.license_note}</p>}
           </div>
@@ -133,14 +139,18 @@ export function RecipeScreen({ id }: { id: string }) {
   )
 }
 
+const LANGUAGES: Record<string, string> = { es: 'Spanish', en: 'English', fr: 'French', de: 'German', sv: 'Swedish' }
+const languageName = (code: string) => LANGUAGES[code] ?? code
+
 /** External link. On the kiosk it is shown as text: the app window has no address bar or back
- *  button, so opening another site there would strand the user (M4.3). */
-function SourceLink({ url }: { url: string }) {
-  let label = url
+ *  button, so opening another site there would strand the user (M4.3). Kept unchanged until the
+ *  split-screen experiment (ADR-043) has been tested; in a normal browser it is a real link. */
+function SourceLink({ url, label }: { url: string; label?: string }) {
+  let text = label ?? url
   try {
     const u = new URL(url)
-    label = (u.hostname.replace(/^www\./, '') + (u.pathname === '/' ? '' : u.pathname)).slice(0, 60)
+    if (!label) text = (u.hostname.replace(/^www\./, '') + (u.pathname === '/' ? '' : u.pathname)).slice(0, 60)
   } catch { /* keep the raw text */ }
-  if (isKiosk()) return <span className="link-text" title={url}>{label}</span>
-  return <a href={url} target="_blank" rel="noreferrer noopener">{label}</a>
+  if (isKiosk()) return <span className="link-text" title={url}>{text}{label ? ` (${url})` : ''}</span>
+  return <a href={url} target="_blank" rel="noreferrer noopener">{text}</a>
 }

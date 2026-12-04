@@ -103,6 +103,8 @@ export interface RecipeMatch {
   shortages: string[]
   cannot_compare: string[]
   assumed_staples: string[]
+  kitchen_uses?: number            // non-staple kitchen ingredients used (ADR-042)
+  special_equipment?: string[]
   rank_reasons: string[]
   rating: RecipeRating | null
 }
@@ -142,6 +144,8 @@ export interface RecipeSource {
   creator: string | null            // renamed from `author` (M4.1a)
   publisher: string | null
   license_note: string | null
+  license: string | null           // e.g. "CC BY-NC 3.0 ES" (ADR-042)
+  license_url: string | null
   instruction_display_allowed: boolean
   retrieved_at: string | null
   is_sample_data: boolean
@@ -161,6 +165,7 @@ export interface RecipeIngredient {
   optional: boolean
   group: string | null
   substitutions: Substitution[]
+  original_text?: string | null    // the source's own line, original language (ADR-042)
 }
 
 export interface RecipeStep {
@@ -185,6 +190,8 @@ export interface Recipe {
   safety_cautions: string[]
   tags: string[]
   rating: RecipeRating | null
+  language?: string | null         // language the steps are written in, when known
+  special_equipment?: string[]     // appliances most kitchens lack, e.g. "Thermomix" (ADR-042)
 }
 
 export interface StockStatus {

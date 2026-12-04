@@ -114,6 +114,7 @@ function RecipeCard({ match: m }: { match: RecipeMatch }) {
         </div>
       </div>
       <div className="recipe-card-body">
+        {(m.special_equipment?.length ?? 0) > 0 && <p className="line line-equipment"><strong>Needs</strong> {m.special_equipment!.join(', ')}</p>}
         <p className="line line-basis">
           {pct === null
             ? `None of the ${m.required_count} required ingredients can be checked`

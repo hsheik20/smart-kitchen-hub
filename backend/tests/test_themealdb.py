@@ -23,7 +23,7 @@ from app.providers.mealdb_parse import map_ingredient, meal_to_recipe, parse_mea
 def meal(meal_id: str, title: str, lines: list[tuple[str, str]], **extra) -> dict:
     m = {"idMeal": meal_id, "strMeal": title, "strCategory": "Chicken", "strArea": "British",
          "strInstructions": "STEP 1\r\nHeat the oil.\r\n\r\n2. Cook the chicken.\r\nServe.",
-         "strTags": "Easy,Dinner", "strSource": "https://example.com/original", "strYoutube": "",
+         "strTags": "Easy,Dinner", "strSource": f"https://example.com/original/{meal_id}", "strYoutube": "",
          "strMealThumb": "https://www.themealdb.com/images/media/meals/x.jpg", "strCreativeCommonsConfirmed": None,
          "dateModified": None}
     for n in range(1, 21):
@@ -128,7 +128,7 @@ def test_meal_to_recipe_keeps_unknowns_unknown_and_attributes_the_source():
     s = r.source
     assert (s.provider, s.provider_recipe_id, s.name) == ("themealdb", "52001", "TheMealDB")
     assert str(s.url) == "https://www.themealdb.com/meal/52001"
-    assert str(s.original_url) == "https://example.com/original"
+    assert str(s.original_url) == "https://example.com/original/52001"
     assert s.creator is None and s.publisher is None and s.is_sample_data is False
     assert s.instruction_display_allowed and "TheMealDB" in s.license_note
     by_name = {i.display_name: i for i in r.ingredients}
@@ -298,7 +298,7 @@ def test_match_mixes_sources_with_cant_check_and_status(client_with):
     assert checks["Chicken Breasts"] == "have_incompatible_unit"   # 2 (each) vs 500 g: not compared
     assert checks["Salt"] == "assumed_staple"
     full = client.get("/api/recipes/themealdb:52001/full").json()
-    assert full["source"]["original_url"] == "https://example.com/original" and full["steps"]
+    assert full["source"]["original_url"] == "https://example.com/original/52001" and full["steps"]
 
 
 @pytest.mark.parametrize("client_with", [FakeAPI(fail=True)], indirect=True)
@@ -332,3 +332,36 @@ def test_recipe_sources_config():
 
 def test_default_app_registry_is_offline_sample_only():
     assert get_registry().provider_ids == ["seed"]
+
+
+# ------------------------------------------------------------------ option (b): blocked publishers are link-only (Dec 3)
+@pytest.mark.parametrize("source", ["https://www.recipetineats.com/chicken-x/", "https://skinnytaste.com/y/"])
+def test_meal_from_a_blocked_publisher_hides_steps_only(source):
+    r = meal_to_recipe({**MEALS["52001"], "strSource": source})
+    assert r.steps == [] and r.source.instruction_display_allowed is False
+    assert "doesn't permit reuse" in r.source.license_note and str(r.source.original_url) == source
+    assert [i.display_name for i in r.ingredients] == [i.display_name for i in meal_to_recipe(MEALS["52001"]).ingredients]
+    assert r.title == "Chicken and rice" and r.servings is None
+
+
+@pytest.mark.parametrize("source", ["https://www.bbcgoodfood.com/recipes/x", None, "", "https://directoalpaladar.com/z"])
+def test_other_meals_keep_their_steps(source):
+    r = meal_to_recipe({**MEALS["52001"], "strSource": source})
+    assert r.steps and r.source.instruction_display_allowed is True and "doesn't permit" not in r.source.license_note
+
+
+def test_blocked_meal_still_matches_through_the_api():
+    MEALS["52088"] = {**meal("52088", "Blocked chicken", [("Chicken", "400g"), ("Rice", "1 cup")]), "strSource": "https://www.pinchofyum.com/z"}
+    FILTERS["chicken"].append("52088")
+    try:
+        registry = RecipeRegistry([SeedProvider(), provider(FakeAPI())])
+        app.dependency_overrides[get_registry] = lambda: registry
+        client = TestClient(app)
+        body = client.post("/api/recipes/match", json={"inventory": INVENTORY, "assume_staples": True}).json()
+        assert any(m["recipe_id"] == "themealdb:52088" for m in body["matches"])
+        full = client.get("/api/recipes/themealdb:52088/full").json()
+        assert full["steps"] == [] and full["source"]["instruction_display_allowed"] is False
+    finally:
+        app.dependency_overrides.clear()
+        del MEALS["52088"]
+        FILTERS["chicken"].remove("52088")

@@ -33,6 +33,7 @@ Reassess actual Week 3 progress before starting; real AI recognition is complete
 | M4.1a | Provider registry + seed provider (SKH-10a) | — | 2.5 | All endpoints read recipes through the registry; namespaced IDs with browser-storage migration; creator / publisher / provider attribution, unknown values `null`; existing tests and walkthrough pass. **Status Dec 3: done in code and deployed to the Pi** (ADR-040): backend 264 passed (Mac and Pi), walkthrough 47/47, storage and normalization checks passed. The Pi's saved data was backed up before the v3 migration, and the migration was verified against the backup. **Complete and physically verified Dec 3:** the owner's six touch checks passed on the Pi (source line, all four recipes open, creator / provider attribution, Continue cooking resumes at the saved step, My Kitchen and grocery data preserved, on-screen keyboard / scrolling / touch). Required for the Dec 7 showcase |
 | M4.2 | Catalog + "can't check" (SKH-30) | — | 2 | ~30–50 catalog ingredients with aliases; unmapped ingredients never counted as missing; match % over checkable ingredients with counts shown. **Status Dec 3: done in code and deployed to the Pi** (ADR-038, ADR-039). Follow-ups added: frontend/backend name-lookup parity, handling for inventory saved before the catalog grew, and the optional basil demo line. Backend 249 passed on the Mac and the Pi; walkthrough 43/43. **Owner-verified by touch on the Pi, Dec 3 (all seven checks, including deduction → Undo). Done.** |
 | M4.3 | TheMealDB provider (SKH-10b) | M4.1, M4.2, terms decision | 3 | Capped lookups, 3 s timeout, in-memory cache within terms, measures parsed or unknown with original text, no invented ratings/time/servings, per-source status, off by default on Render, synthetic fixtures. **Status Dec 3 (night): complete and physically verified** — enabled on the Pi (owner-approved, including showing TheMealDB's instructions); the owner's seven touch checks passed, including live discovery, attribution, offline fallback and touch use (ADR-041): 3 s per call, 6 s per request, ≤ 4 searches and ≤ 8 lookups, 6 h / 24 h in-memory cache, 60 s cool-down after a failure; 79 new tests with synthetic fixtures; off unless `SKH_RECIPE_SOURCES=themealdb`. Required for the Dec 7 showcase (owner decision, Dec 3) |
+| M4.3b | Tiny Plates provider, permitted publishers only (SKH-10c) | M4.3, owner go (Dec 3) | 6–7 | /pantry through the registry; reviewed publisher allowlist with recorded licence; no images; attribution incl. licence and original link; exact dl/cl; unknown kept; timeouts, cache, free-plan quota; duplicates across providers; synthetic fixtures. **Status Dec 3 (night): Stage 1 implemented and owner-approved; committed; not yet on the Pi** (ADR-042). Before Pi deployment: a safe way to open attribution links from the kiosk. Stage 2 (labelled AI translation of the Spanish steps) designed, not started |
 | M4.4 | Top 5 / 10 (SKH-29) | M4.2 | 1 | Deterministic order, "showing N of M" with filters, each reason maps to a rule, ratings unused |
 | M4.5 | Minimal skill guidance (SKH-28) | M4.1 | 1.5 | Beginner/Experienced; "before you start"; 6–8 owner-written hub tips beside unchanged creator text; safety notes at both levels; tips contain no amounts/times/temperatures (tested); prep checklist + source link when instructions can't be shown |
 | M4.6 | Offline rehearsal on the Pi + docs | All | 1 | Full journey works with Wi-Fi off |
@@ -44,6 +45,26 @@ Scheduled total (before Nov 29): 11 h of milestones + 1 h contingency = 12 h. **
 **Dec 3 status (owner decisions):** no development took place Nov 30 – Dec 2, and work resumed on Dec 3 with M4.2. All original Week 4 milestones stay in scope. Later on Dec 3 the owner confirmed that the provider registry (M4.1a) and TheMealDB (M4.3) are **required** for the Dec 7 showcase, with Top 5 (M4.4), Beginner/Experienced guidance (M4.5) and the offline rehearsal (M4.6) also active priorities. Full scope review: Friday Dec 4 evening. If live TheMealDB isn't ready by the Dec 6 freeze, cut-order item 7 applies: the demo uses the sample recipes and doesn't claim multi-source discovery.
 
 Week 5 (5 h) is reserved for the Dec 7 presentation and portfolio — no feature work.
+
+## Hybrid recipe model (owner decision Dec 3, ADR-043) — after Stage 1 and M4.4–M4.6
+- **Permitted recipes** keep full in-app display and guided cooking: the sample recipes, allowlisted publishers (docs/SOURCE_RIGHTS.md), and TheMealDB on its current basis.
+- **Other publishers** become link-only:
+  - title, source attribution and a link;
+  - ingredient data used only internally for matching, where the provider's terms allow it;
+  - no ingredient lists or steps shown;
+  - no automatic expansion to Tiny Plates' 68 sites without reviewing each.
+- **"Cook from the original"** (split screen): the creator's page in a separate browser window snapped to the right half; our app shows an AI cooking assistant on the left.
+  - **Assistant scope:** cooking questions, substitutions, measurements and timers. Timers and unit conversion are deterministic, using `units.py`, with no mass↔volume guesses.
+  - **The assistant never reads the website.**
+  - **Fallback** for sites or devices where the window can't be placed: phone handoff (QR).
+  - **Embedding** inside the page only where the site allows framing; never by proxying or stripping headers.
+- **Sequence:**
+  1. Tiny Plates Stage 1 review/deploy and M4.4–M4.6 first.
+  2. A small, reversible labwc window experiment on the Pi (plan reviewed first, no settings changed yet).
+  3. Assistant panel (timers, converter, chat).
+  4. "Cook from the original" screen.
+  5. Link-only discovery.
+- **Showcase (Dec 7):** at most a labelled prototype, and only if the Pi experiment passes and the milestones are done. Otherwise the design and experiment results are presented as next steps.
 
 ## Cut order if behind (v3)
 1. Second-provider research → future work. 2. URL deduplication. 3. Top 10 option (keep top 5 / all). 4. Hub tips reduced to "before you start" + 3 tips. 5. Catalog breadth to ~30. 6. Non-blocking 1024×600 polish. 7. Live TheMealDB — ship the registry with sample recipes only and do **not** claim multi-source works.

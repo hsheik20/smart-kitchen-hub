@@ -19,6 +19,16 @@ LEGACY_PROVIDER = "seed"
 _ID = re.compile(r"^(?:([a-z0-9-]{1,30}):)?([A-Za-z0-9._-]{1,80})$")
 
 
+def source_key(recipe: Recipe) -> Optional[str]:
+    """The original recipe's address (host + path, lower case, no "www.", no query or trailing slash),
+    used to drop the same recipe arriving through two providers. None when no original link is known."""
+    url = recipe.source.original_url
+    if url is None or not url.host:
+        return None
+    host = url.host.lower().removeprefix("www.")
+    return f"{host}{(url.path or '/').rstrip('/').lower()}"
+
+
 def parse_recipe_id(recipe_id: str) -> Optional[tuple[str, str]]:
     """(provider id, local id), treating a bare id as a legacy seed id; None if malformed."""
     m = _ID.match(recipe_id or "")
@@ -56,6 +66,7 @@ class RecipeRegistry:
         recipes: list[Recipe] = []
         statuses: list[SourceStatus] = []
         seen: set[str] = set()
+        seen_origins: set[str] = set()
         for provider in self._providers.values():
             try:
                 status = provider.status()
@@ -65,8 +76,15 @@ class RecipeRegistry:
                 statuses.append(SourceStatus(provider=provider.id, name=provider.name, state="unavailable",
                                              message=f"{provider.name} is unavailable right now; showing other sources."))
                 continue
-            kept = [r for r in found if r.id.startswith(f"{provider.id}:") and r.id not in seen]
-            seen.update(r.id for r in kept)
+            kept = []
+            for r in found:
+                origin = source_key(r)
+                if not r.id.startswith(f"{provider.id}:") or r.id in seen or (origin and origin in seen_origins):
+                    continue   # wrong namespace, repeated, or the same original recipe from an earlier source
+                kept.append(r)
+                seen.add(r.id)
+                if origin:
+                    seen_origins.add(origin)
             recipes.extend(kept)
             statuses.append(status.model_copy(update={"recipe_count": len(kept)}) if status.state == "ok" else status)
         return recipes, statuses

@@ -255,3 +255,101 @@ Status: owner-approved (Dec 3), including showing instructions; deployed on the 
 - Coverage of our 30-ingredient catalog is partial, so many TheMealDB lines show as "can't check".
 - With an empty kitchen there is nothing to search, so the source shows 0.
 - The test key's terms mention only app stores. The owner should confirm the use with the course staff if the demo is ever made public.
+
+## ADR-042 — Tiny Plates as a second provider, limited to permitted publishers (M4.3b / SKH-10c, Dec 3, 2026)
+Status: Stage 1 implemented on the Mac and approved by the owner (Dec 3); not yet deployed to the Pi. Owner decision Dec 3: Option A+ in stages.
+
+**Trial (Dec 3, 14 requests, free plan):**
+- `/status`: 14,614 recipes from 68 sites.
+- `/pantry` returns full recipe objects, so one request is one search.
+- Response times: 6.5 s on a cold first call, then 0.3–2.5 s.
+- 85% of English ingredient lines mapped to the catalog.
+
+**Licensing finding:**
+- Tiny Plates' terms permit display, but the recipes are "gathered from public pages", and its terms say "We do not promise that the recipes are free of anyone else's rights".
+- Of the 11 publishers seen, only Directo al Paladar grants reuse (CC BY-NC 3.0 ES). Four restrict reuse, two say nothing, and five couldn't be read.
+- Tiny Plates' `language` parameter filters recipes; it doesn't translate them. So the displayable catalog is Spanish for now. See `docs/SOURCE_RIGHTS.md`.
+
+**Decisions:**
+- **Source policy.**
+  - A reviewed allowlist (`providers/source_policy.json`, checked by `source_policy.py`) decides which original publishers an aggregator may show.
+  - An allow record needs a licence, evidence URL, verification date and attribution text.
+  - Unknown publishers are not shown. Known-prohibited ones are recorded as blocked.
+  - Subdomains don't inherit permission.
+  - `SKH_SOURCE_POLICY` may point at another reviewed file.
+- **Provider.**
+  - **Search:** `TinyPlatesProvider` makes one `/pantry` call per allowlisted language. It sends the kitchen's available non-staple catalog names (at most 20), `limit=50`, and staples on.
+  - **Filtering:** non-allowlisted recipes are dropped before parsing. Images (`media`) are never read.
+  - **What is passed on:** at most 12 recipes. Those using more of the kitchen's own ingredients come first; nothing is excluded by course.
+- **Turning it on.** Off unless `SKH_RECIPE_SOURCES` includes `tinyplates`. The key comes only from `TINYPLATES_API_KEY` in the environment. Without a key the status is "off" and no calls are made.
+- **Limits.**
+  - **Timeouts:** 8 s per call (the trial saw 6.5 s cold) and 10 s per request.
+  - **Cache:** in memory only, 24 h for searches and 3 days for recipes (the terms welcome caching and suggest refreshing every few weeks).
+  - **Quota:** a local tracker stops at 40 requests a day and 250 a week, below the free plan's 50 and 300. Tiny Plates counts every request, errors included. Its HTTP 429 `Retry-After` is honoured, capped at 24 h.
+  - **Failures:** after one, the source shows "unavailable" for 60 s and makes no calls.
+  - **Not found:** a 404 means the recipe doesn't exist; it isn't treated as an outage.
+- **Mapping.**
+  - **Ingredients:** Tiny Plates' canonical English names go through the catalog lookup, then a shared reviewed alias table (`ingredient_aliases.py`, now also used by TheMealDB). The source's own line is kept in `original_text`.
+  - **Amounts:** kept only for a single number with a known unit. dl and cl are converted exactly to ml, and the original wording stays as the display text. Ranges, unknown units and missing amounts stay unknown.
+  - **Recipe fields:**
+    - steps have markdown emphasis removed;
+    - a step's duration becomes its timer;
+    - servings are used only when an integer and not a range;
+    - times are rounded to minutes;
+    - a rating is kept only when the source published its scale.
+  - **Attribution:** creator = author, publisher = from the policy record, provider = Tiny Plates. `license` and `license_url` come from the policy record; `original_url` is the source page. Tiny Plates has no public page per recipe, so `url` stays null.
+- **Duplicates.** The registry drops a recipe whose original link (host + path) was already listed by an earlier provider.
+- **Ranking (coordinated with M4.4).**
+  - `RecipeMatch.kitchen_uses` counts the distinct non-staple kitchen ingredients a recipe uses.
+  - Within a coverage group, recipes using 2 or more come before those using 0–1.
+  - A recipe using only 1 gets the reason "Uses only 1 of your ingredients; dishes using more of them are listed first".
+  - Nothing is excluded, and existing orderings in the tests are unchanged.
+- **Frontend.**
+  - An "Original language: Spanish" notice; each ingredient shows its original line.
+  - The licence is shown with a link.
+  - **Kiosk links:** unchanged from M4.3 (owner, Dec 3). On the kiosk, source and licence links are plain text with the full address; in a normal browser they are real, followable links. A separate-window behaviour was tried and reverted until the split-screen experiment (ADR-043) is tested.
+- **TheMealDB, option (b)** (owner, Dec 3): a TheMealDB meal whose original source (`strSource`) is on the blocklist shows no steps (`instruction_display_allowed=false`). The banner links the original page, and the listing, ingredients and matching are unchanged. The full allowlist for TheMealDB will be revisited after the showcase.
+- **Roundup pages and special equipment** (owner, Dec 3; calibrated on 50 live titles and equipment lists).
+  - **Roundups:** pages listing many dishes ("Las 16 mejores recetas…", "17 recetas de pollo…", "Seis tapas clásicas…") are not single recipes and are left out. Detection is a deterministic title rule. It caught 8 of 8 in the sample with 0 false positives among the normal titles.
+  - **Special equipment:** recipes needing equipment most kitchens lack are labelled from Tiny Plates' `equipment` names, with title words as a backup: Thermomix (including Varoma and Monsieur Cuisine), air fryer, pressure cooker, slow cooker, sous-vide.
+  - **Ranking:** Thermomix-family recipes rank after standard ones, both when the provider picks its 12 and in the overall ranking. Nothing is excluded.
+  - **Known limit:** a title like "con y sin Thermomix" (with and without) is still labelled and ranked lower.
+- **Stage 2** (AI translation of the Spanish steps, labelled, numbers checked) is designed but not started.
+
+**Risks:**
+- Spanish-only content until Stage 2 or more publishers are allowed.
+- Data quality: some recipes are listicles ("Las 16 mejores recetas…"), many are Thermomix-specific, and ratings are absent.
+- The local quota counter resets when the service restarts; the API's own limit still applies.
+- On the kiosk, attribution links are text, not clickable, until the split-screen experiment.
+- TheMealDB is screened against the blocklist only, not the allowlist (`docs/SOURCE_RIGHTS.md`).
+
+## ADR-043 — Hybrid recipe model: guided cooking for permitted recipes, "cook from the original" for others (Dec 3, 2026)
+Status: accepted as direction (owner, Dec 3); not implemented. Order: after Tiny Plates Stage 1 and M4.4–M4.6.
+
+**Decision:**
+- **Permitted recipes** (sample recipes, allowlisted publishers, TheMealDB on its current basis) keep full in-app display and guided cooking.
+- **Other publishers' recipes** are link-only:
+  - title, source attribution and link;
+  - ingredient data used only internally for matching, and only where the provider's terms allow;
+  - nothing beyond that displayed.
+- **No automatic expansion** to every Tiny Plates site: each publisher is reviewed before inclusion, even as link-only.
+- **"Cook from the original":**
+  - the creator's own page opens in a separate browser window on the right half of the screen;
+  - our app shows an AI cooking assistant on the left, limited at first to cooking questions, substitutions, measurements and timers;
+  - the assistant has not seen the page and never reads, captures or scrapes it;
+  - timers and unit conversion are deterministic (local timers, `units.py`).
+
+**Rejected:**
+- **Re-serving publisher pages through our backend to strip their framing headers:** it bypasses the publisher's technical access control and amounts to copying.
+- **Embedding a page inside ours where the site forbids it.**
+
+**Rationale:**
+- Users get the creator's full recipe, with the creator's ads, analytics and attribution intact. We copy nothing.
+- Guided cooking stays where we have the rights.
+- Most large recipe sites are expected to refuse framing. This wasn't verified per site: the header check was blocked by permissions.
+
+**Pi feasibility (inspected Dec 3, read-only):**
+- labwc 0.20.2 supports window rules that run `SnapToEdge`, `MoveTo` and `ResizeTo` when a window opens, matched by identifier or title.
+- The current user rule is `identifier="chrom*" serverDecoration="no"`.
+- Screen: 1024×600 at scale 1. Chromium 154.
+- The side window's app ID, its touch-close path and the keyboard's effect are to be found in a reversible experiment.

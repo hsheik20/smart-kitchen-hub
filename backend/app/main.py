@@ -10,7 +10,7 @@ from starlette.concurrency import run_in_threadpool
 
 from .config import cors_origins, recipe_sources, static_dir
 from .catalog import BY_ID, INGREDIENTS, clean_text, lookup_id
-from .providers import RecipeRegistry, SeedProvider, SourceUnavailable, TheMealDBProvider
+from .providers import RecipeRegistry, SeedProvider, SourceUnavailable, TheMealDBProvider, TinyPlatesProvider
 from .deductions import preview_deduction
 from .apply import DeductionInputError, UndoConflictError, apply_deduction, combine_quantities, undo_deduction
 from .inventory import InventoryInputError, resolve_inventory
@@ -49,8 +49,10 @@ app = FastAPI(title="Smart Kitchen Hub API", version="0.2.0")
 
 # Every endpoint reads recipes through this registry (M4.1a, ADR-040). Seed works offline;
 # online sources (TheMealDB, M4.3, ADR-041) are turned on with SKH_RECIPE_SOURCES and may fail
-# without breaking the others. Unset = sample recipes only (tests, CI, Render).
-_REGISTRY = RecipeRegistry([SeedProvider(), *(TheMealDBProvider() for s in recipe_sources() if s == "themealdb")])
+# without breaking the others. Unset = sample recipes only (tests, CI, Render). Tiny Plates (M4.3b,
+# ADR-042) also needs TINYPLATES_API_KEY and shows only allowlisted publishers.
+_ONLINE = {"themealdb": TheMealDBProvider, "tinyplates": TinyPlatesProvider}
+_REGISTRY = RecipeRegistry([SeedProvider(), *(_ONLINE[s]() for s in recipe_sources())])
 
 
 def get_registry() -> RecipeRegistry:

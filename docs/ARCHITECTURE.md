@@ -17,7 +17,7 @@ Status markers: **[built]** exists in code today, **[sim]** simulated stand-in, 
             +---------------------------+-----------------------------+
             v                                                         v
    [Inventory service] <-- transactions log (SQLite)        [Recipe matching & ranking] <-- [Recipe providers]
-     |   ^      low-stock check                                       |       seed [built], TheMealDB [built, opt-in]   (via the provider registry)
+     |   ^      low-stock check                                       |       seed [built], TheMealDB [built, opt-in], Tiny Plates [built on Mac, opt-in, allowlisted publishers]   (via the provider registry)
      |   |                                                            v
      |   +-- confirm/undo deductions <-- [Recipe completion]   [Full recipe view] + [Guided cooking mode]
      |                                                                |   (same structured Recipe record)
@@ -48,7 +48,7 @@ backend/app/
   main.py              app factory, router registration
   schemas/             quantity.py, recipe.py, scan.py, inventory.py, grocery.py
   services/            normalize.py, units.py, matching.py, inventory.py, grocery.py
-  providers/           base.py, seed.py, registry.py [built]; themealdb.py + mealdb_parse.py [built Dec 3, M4.3]
+  providers/           base.py, seed.py, registry.py [built]; themealdb.py + mealdb_parse.py [built Dec 3, M4.3]; tinyplates.py + tinyplates_parse.py, source_policy.py/.json, ingredient_aliases.py [Mac, Dec 3, M4.3b]
   vision/              base.py, mock.py, <service>.py
   routers/             recipes.py, scans.py, inventory.py, grocery.py
   db.py                SQLite connection/migrations (P1)

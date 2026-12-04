@@ -15,6 +15,8 @@ from decimal import Decimal, InvalidOperation
 from typing import Any, Optional
 
 from ..catalog import clean_text, lookup_id
+from .ingredient_aliases import PROVIDER_NAMES
+from .source_policy import SourcePolicy, domain_of
 from ..models import MAX_AMOUNT, Quantity, Recipe, RecipeIngredient, RecipeSource, RecipeStep
 
 PROVIDER_ID = "themealdb"
@@ -26,24 +28,8 @@ LICENSE_NOTE = (
     "where TheMealDB lists one."
 )
 
-# TheMealDB ingredient names that mean a catalog ingredient but aren't catalog aliases. Reviewed by
-# hand; kept narrow on purpose. Not added to the catalog itself, so typed kitchen names (and the
-# frontend parity cases) are unchanged. Look-alikes stay unlinked: chicken stock, lemon juice,
-# garlic powder, red pepper flakes, tomato puree, coconut milk, peanut butter, egg noodles …
-MEALDB_NAMES: dict[str, str] = {
-    "chicken legs": "chicken", "chicken drumsticks": "chicken", "chicken wings": "chicken",
-    "minced garlic": "garlic", "garlic cloves, chopped": "garlic",
-    "chopped onion": "onion", "red onion": "onion", "red onions": "onion",
-    "extra virgin olive oil": "oil", "sunflower oil": "oil", "canola oil": "oil", "rapeseed oil": "oil",
-    "pepper": "black-pepper",
-    "cold water": "water", "warm water": "water", "boiling water": "water",
-    "free-range egg, beaten": "egg", "free-range eggs, beaten": "egg", "free-range eggs": "egg",
-    "basmati rice": "rice", "jasmine rice": "rice",
-    "floury potatoes": "potato", "red potatoes": "potato", "small potatoes": "potato",
-    "red pepper": "bell-pepper", "green pepper": "bell-pepper", "yellow pepper": "bell-pepper",
-    "semi-skimmed milk": "milk",
-    "penne pasta": "pasta",
-}
+# Reviewed provider spellings, shared with Tiny Plates (ingredient_aliases.py).
+MEALDB_NAMES = PROVIDER_NAMES
 
 _UNIT_WORDS: dict[str, str] = {}
 for _code, _words in {
@@ -148,7 +134,18 @@ def _http_url(value: Any) -> Optional[str]:
     return None
 
 
-def meal_to_recipe(meal: dict[str, Any], retrieved_at: Optional[datetime] = None) -> Recipe:
+_POLICY: Optional[SourcePolicy] = None
+
+
+def _policy() -> SourcePolicy:
+    global _POLICY
+    if _POLICY is None:
+        _POLICY = SourcePolicy.load()
+    return _POLICY
+
+
+def meal_to_recipe(meal: dict[str, Any], retrieved_at: Optional[datetime] = None,
+                   policy: Optional[SourcePolicy] = None) -> Recipe:
     """Canonical recipe from one lookup.php meal. Raises ValueError on data that can't be trusted."""
     meal_id = str(meal.get("idMeal") or "")
     title = " ".join(str(meal.get("strMeal") or "").split())
@@ -174,7 +171,11 @@ def meal_to_recipe(meal: dict[str, Any], retrieved_at: Optional[datetime] = None
     if not ingredients:
         raise ValueError("meal without ingredients")
 
-    steps = [RecipeStep(number=i, text=t) for i, t in enumerate(split_instructions(meal.get("strInstructions")), 1)]
+    original_url = _http_url(meal.get("strSource"))
+    # Option (b), owner Dec 3 (docs/SOURCE_RIGHTS.md): when the original publisher is on our blocklist, the
+    # steps are not shown (link-only); listing, ingredients and matching are unchanged.
+    blocked = (policy or _policy()).is_blocked(original_url)
+    steps = [] if blocked else [RecipeStep(number=i, text=t) for i, t in enumerate(split_instructions(meal.get("strInstructions")), 1)]
     tags = [t for t in (meal.get("strCategory"), meal.get("strArea")) if isinstance(t, str) and t.strip()]
     tags += [t.strip() for t in str(meal.get("strTags") or "").split(",") if t.strip() and t.strip() not in tags]
 
@@ -183,11 +184,12 @@ def meal_to_recipe(meal: dict[str, Any], retrieved_at: Optional[datetime] = None
         provider_recipe_id=meal_id,
         name=PROVIDER_NAME,
         url=f"{SITE}/meal/{meal_id}",
-        original_url=_http_url(meal.get("strSource")),
+        original_url=original_url,
         creator=None,      # TheMealDB doesn't name who wrote a recipe
         publisher=None,    # nor who first published it; the original link is kept instead
-        license_note=LICENSE_NOTE,
-        instruction_display_allowed=True,
+        license_note=(f"Steps not shown: the original publisher ({domain_of(original_url)}) doesn't permit reuse of its "
+                      f"recipes. Open the original to cook it. {LICENSE_NOTE}") if blocked else LICENSE_NOTE,
+        instruction_display_allowed=not blocked,
         retrieved_at=retrieved_at or datetime.now(timezone.utc),
         is_sample_data=False,
     )

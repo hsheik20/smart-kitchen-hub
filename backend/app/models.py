@@ -78,6 +78,8 @@ class RecipeSource(BaseModel):
     creator: Optional[str] = Field(default=None, validation_alias=AliasChoices("creator", "author"))
     publisher: Optional[str] = None
     license_note: Optional[str] = None
+    license: Optional[str] = None              # e.g. "CC BY-NC 3.0 ES", from the reviewed source policy (ADR-042)
+    license_url: Optional[HttpUrl] = None
     instruction_display_allowed: bool
     retrieved_at: Optional[datetime] = None
     is_sample_data: bool = False   # True for the project's original demo recipes
@@ -107,6 +109,7 @@ class RecipeIngredient(BaseModel):
     optional: bool = False
     group: Optional[str] = None
     substitutions: list[Substitution] = []
+    original_text: Optional[str] = Field(default=None, max_length=200)   # the source's own line, original language (ADR-042)
 
 
 class RecipeStep(BaseModel):
@@ -131,6 +134,8 @@ class Recipe(BaseModel):
     safety_cautions: list[str] = []
     tags: list[str] = []
     rating: Optional[RecipeRating] = None
+    language: Optional[str] = Field(default=None, pattern=r"^[a-z]{2}$")   # language the steps are written in, when known
+    special_equipment: list[str] = []   # appliances most kitchens lack, e.g. "Thermomix" (ADR-042)
 
     @model_validator(mode="after")
     def _check_structure(self) -> "Recipe":
@@ -240,6 +245,8 @@ class RecipeMatch(BaseModel):
     shortages: list[str]                    # on hand but less than required
     cannot_compare: list[str]               # on hand, amount unknown or units incompatible
     assumed_staples: list[str]
+    kitchen_uses: int = 0      # distinct non-staple kitchen ingredients the recipe uses (ADR-042)
+    special_equipment: list[str] = []
     rank_reasons: list[str]
     rating: Optional[RecipeRating] = None
 

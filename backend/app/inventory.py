@@ -24,6 +24,12 @@ class ResolvedInventory:
     conflicts: dict[str, list[InventoryRecord]] = field(default_factory=dict)
 
     @property
+    def kitchen_size(self) -> int:
+        """Available, non-staple catalog ingredients on hand (used to explain ranking, ADR-042)."""
+        return sum(1 for i, r in self.by_ingredient_id.items()
+                   if r.availability != "out" and not (BY_ID.get(i) and BY_ID[i].is_staple))
+
+    @property
     def unmapped_names(self) -> list[str]:
         return sorted(r.display_name for r in self.by_unmapped_name.values())
 

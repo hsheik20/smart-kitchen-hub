@@ -1,0 +1,26 @@
+{
+  "_comment": "Reviewed recipe-source permissions (ADR-042, docs/SOURCE_RIGHTS.md). Only domains with status 'allow' are displayed from aggregator providers such as Tiny Plates. Add a domain only after reading the publisher's own terms and recording the evidence here. Images are never displayed.",
+  "reviewed_on": "2026-12-03",
+  "sources": [
+    {
+      "domain": "directoalpaladar.com",
+      "status": "allow",
+      "publisher": "Directo al Paladar (Webedia España)",
+      "language": "es",
+      "license": "CC BY-NC 3.0 ES",
+      "license_url": "https://creativecommons.org/licenses/by-nc/3.0/es/",
+      "conditions": "Non-commercial use only: not on any page that shows advertising or supports selling goods or services. Attribution to the author with a direct (followable, no 'nofollow') link to the individual page where the recipe was first published. Some photos and videos are excluded from the licence; images are never shown.",
+      "attribution": "Recipe by {author}, Directo al Paladar ({url}), licensed CC BY-NC 3.0 ES.",
+      "evidence_url": "https://weblogs.webedia.es/condiciones-uso.html",
+      "evidence_quote": "Nuestras publicaciones utilizan una licencia Creative Commons que permite el uso de sus contenidos con fines no comerciales, exigiendo sólo la atribución al autor.",
+      "verified_on": "2026-12-03",
+      "scope_note": "Site-wide publisher terms (linked from the site footer 'Condiciones de uso'). Individual recipe pages were not fetched; the licence is applied to recipes whose source URL is on this exact domain."
+    },
+    {"domain": "recipetineats.com", "status": "block", "reason": "Publisher policy: 'I never give permission to use my photos + ingredients + directions.'", "evidence_url": "https://www.recipetineats.com/policy-use-of-recipes-images/", "verified_on": "2026-12-03"},
+    {"domain": "skinnytaste.com", "status": "block", "reason": "'Please do not reproduce any text or photographs without my prior written consent.'", "evidence_url": "https://www.skinnytaste.com/legal/", "verified_on": "2026-12-03"},
+    {"domain": "pinchofyum.com", "status": "block", "reason": "Content 'should not be reused or republished without express written permission.'", "evidence_url": "https://pinchofyum.com/terms-of-service", "verified_on": "2026-12-03"},
+    {"domain": "emmikochteinfach.de", "status": "block", "reason": "Impressum: content may only be distributed with written consent.", "evidence_url": "https://emmikochteinfach.de/impressum/", "verified_on": "2026-12-03"},
+    {"domain": "thewoksoflife.com", "status": "block", "reason": "All rights reserved; no reuse permission found.", "evidence_url": "https://thewoksoflife.com/", "verified_on": "2026-12-03"},
+    {"domain": "kingarthurbaking.com", "status": "block", "reason": "Terms reserve all rights and prohibit scraping.", "evidence_url": "https://www.kingarthurbaking.com/policies/terms-of-use", "verified_on": "2026-12-03"}
+  ]
+}
