@@ -215,3 +215,43 @@ Decision:
 - **Attribution.** `RecipeSource.author` is renamed `creator`, and `publisher` is added. The `provider` / `name` pair identifies the provider. Unknown roles stay null, and the full recipe view shows only the known ones. The old `author` key is still accepted on input, and the legacy flat `RecipeResult.author` field (ADR-016) is filled from `creator`.
 
 Rationale: TheMealDB and later sources need one entry point with per-source failure handling. Their ids can collide with seed ids, and their attribution differs (a meal's creator is often unknown; the publisher may be a website). Recipe order and scores are unchanged (tested against the pre-registry path), and the demo still works offline (tested with network access blocked).
+
+## ADR-041 — TheMealDB as an opt-in, bounded, cached recipe provider (M4.3 / SKH-10b, Dec 3, 2026)
+Status: owner-approved (Dec 3), including showing instructions; deployed on the Pi and physically verified (owner's seven touch checks, Dec 3).
+
+**Terms**, read Dec 3 on themealdb.com (`api.php`, `terms_of_use.php`, last updated 01/07/2025):
+- **Test key.** The key "1" may be used "during development of your app or for educational use". Releasing "publicly on an appstore" needs a paid supporter key. This project is a course project, shown on a local kiosk and not published to an app store, so it uses the test key, and TheMealDB stays off on the public Render deployment.
+- **Copying content.** "You can scrape, copy and modify any content returned from the API, as long as you use the official end points. Please do not scrape our website." Only `filter.php` and `lookup.php` are called, and the website is never fetched.
+- **Attribution.** The terms ask us not to pass the content off as our own and to link back where appropriate. Each recipe shows Provider "TheMealDB" with its meal page, plus the original recipe link (`strSource`) when there is one.
+- **What the terms don't say.** No rate limit or caching rule is stated. The multi-ingredient filter is premium-only and is not used.
+
+**Instruction display.** Steps are shown (`instruction_display_allowed=True`) because the terms explicitly allow API content to be copied. They are cached in memory only, never stored on disk or redistributed. The owner approved this on Dec 3. It can be reversed in one line (`mealdb_parse.py`), which makes the app show only the links.
+
+**Decisions:**
+- **Off by default.** The source is turned on only by `SKH_RECIPE_SOURCES=themealdb`. When unset (tests, CI, Render), the registry holds only the seed provider, so nothing changes there. Unknown names fail at startup.
+- **Bounded work.**
+  - **Searches:** at most 4 `filter.php?i=` calls, for the kitchen's most distinctive ingredients. These are ingredients marked available only. Protein comes before produce, grain, dairy and pantry; onion and garlic come last; staples are never searched.
+  - **Ranking:** meals found by several searches rank first, and ties go to the lower id. At most 8 `lookup.php` calls fetch full recipes, 4 at a time.
+  - **Timeouts:** 3 s per call and 6 s per request. Late results are left out.
+- **Cache and cool-down.**
+  - **Cache:** in memory, 6 h for searches and 24 h for meals, with bounded size. A recipe already fetched still opens offline.
+  - **Cool-down:** after a complete failure, the source reports "unavailable" for 60 s and makes no calls. An offline kiosk therefore shows the sample recipes immediately instead of waiting on timeouts.
+  - **Partial failures** (one search out of four) still return what arrived.
+- **Ingredient mapping** is deterministic.
+  - **How a line links:** first through the catalog's own lookup, then through a short, reviewed table of TheMealDB spellings (for example, "Minced Garlic" → garlic, "Red Pepper" → bell pepper). The table lives in the provider module, so typed kitchen names and frontend parity are unchanged.
+  - **What stays unlinked:** look-alikes such as chicken stock, lemon juice, garlic powder and red pepper flakes. They show as "can't check".
+  - **Duplicates:** a second line that maps to the same catalog ingredient stays unlinked rather than being merged.
+- **Measures** are parsed only when the text is a number or fraction (including "1 1/2" and "½"), optionally followed by a known unit, a size word ("2 large") or a preparation word ("2 chopped"). Size and preparation words become a count ("each"). Everything else ("Pinch", "1 (12 oz.)", "3 sprigs") keeps its text, with the amount unknown. The original text is always shown. No mass↔volume conversion is done.
+- **Fields TheMealDB doesn't provide:** servings, prep, cook and total time, rating, creator and publisher are all `null`. The UI already shows "Serves ?", "Time not stated" and "No ratings available". The amounts can't be scaled, and the match reasons say so.
+- **New field `RecipeSource.original_url`.** It is nullable and accepts only http(s) URLs.
+- **Links on the kiosk.** On the kiosk (`?mode=kiosk`), external links are shown as text, because the app window has no address bar or back button. In a normal browser they open in a new tab.
+- **Home badge.** It names the sources the deployment has turned on ("Sample recipes + TheMealDB", or "Original sample recipes" when only the samples are on). Live availability is shown on the Recipes screen.
+- **Ranking is unchanged.** TheMealDB recipes go through the same `match_recipes` ordering as the samples. Recipes with many uncatalogued ingredients fall into the lower coverage group (ADR-038).
+
+**Rationale:** these choices meet the M4.3 acceptance criteria. They keep the showcase reliable without internet, and they never invent amounts, times, ratings or attribution.
+
+**Risks:**
+- Live data quality varies (some recipes are one long paragraph, and measures are free text).
+- Coverage of our 30-ingredient catalog is partial, so many TheMealDB lines show as "can't check".
+- With an empty kitchen there is nothing to search, so the source shows 0.
+- The test key's terms mention only app stores. The owner should confirm the use with the course staff if the demo is ever made public.

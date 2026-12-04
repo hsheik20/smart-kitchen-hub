@@ -1,4 +1,5 @@
 // Full recipe view: structured data from GET /api/recipes/{id}/full plus kitchen checks.
+import { isKiosk } from '../kiosk'
 import { Icon } from '../components/Icon'
 import { Badge, Banner, ErrorState, Loading, SampleBadge } from '../components/ui'
 import { minutesLabel } from '../format'
@@ -100,7 +101,7 @@ export function RecipeScreen({ id }: { id: string }) {
             </ol>
           ) : (
             <Banner tone="info" title="Directions not shown in the app">
-              The source doesn't permit displaying its instructions here.{r.source.url && <> <a href={r.source.url} target="_blank" rel="noreferrer">Open the original recipe</a>.</>}
+              The source doesn't permit displaying its instructions here.{r.source.url && <> Original recipe: <SourceLink url={r.source.url} />.</>}
             </Banner>
           )}
 
@@ -121,7 +122,8 @@ export function RecipeScreen({ id }: { id: string }) {
             <dl className="attribution">
               {r.source.creator && <><dt>Creator</dt><dd>{r.source.creator}</dd></>}
               {r.source.publisher && <><dt>Publisher</dt><dd>{r.source.publisher}</dd></>}
-              <dt>Provider</dt><dd>{r.source.name}</dd>
+              <dt>Provider</dt><dd>{r.source.name}{r.source.url && !r.source.is_sample_data && <> · <SourceLink url={r.source.url} /></>}</dd>
+              {r.source.original_url && <><dt>Original</dt><dd><SourceLink url={r.source.original_url} /></dd></>}
             </dl>
             {r.source.license_note && <p className="muted">{r.source.license_note}</p>}
           </div>
@@ -129,4 +131,16 @@ export function RecipeScreen({ id }: { id: string }) {
       </div>
     </div>
   )
+}
+
+/** External link. On the kiosk it is shown as text: the app window has no address bar or back
+ *  button, so opening another site there would strand the user (M4.3). */
+function SourceLink({ url }: { url: string }) {
+  let label = url
+  try {
+    const u = new URL(url)
+    label = (u.hostname.replace(/^www\./, '') + (u.pathname === '/' ? '' : u.pathname)).slice(0, 60)
+  } catch { /* keep the raw text */ }
+  if (isKiosk()) return <span className="link-text" title={url}>{label}</span>
+  return <a href={url} target="_blank" rel="noreferrer noopener">{label}</a>
 }

@@ -137,7 +137,8 @@ export interface RecipeSource {
   provider: string                  // provider id, also the recipe-id namespace ("seed")
   provider_recipe_id: string | null
   name: string                      // provider display name
-  url: string | null
+  url: string | null               // the recipe's page at the provider
+  original_url: string | null      // where the provider says it came from (M4.3)
   creator: string | null            // renamed from `author` (M4.1a)
   publisher: string | null
   license_note: string | null

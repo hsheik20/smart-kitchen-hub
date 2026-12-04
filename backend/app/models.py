@@ -72,7 +72,8 @@ class RecipeSource(BaseModel):
     provider: str                              # provider id, also the recipe-id namespace ("seed", "themealdb")
     provider_recipe_id: Optional[str] = None   # the provider's own id, without the namespace
     name: str                                  # provider display name
-    url: Optional[HttpUrl] = None
+    url: Optional[HttpUrl] = None              # the recipe's page at the provider
+    original_url: Optional[HttpUrl] = None     # where the provider says the recipe came from (M4.3)
     # `author` was renamed to `creator` on Dec 3 (M4.1a); the old key is still accepted on input.
     creator: Optional[str] = Field(default=None, validation_alias=AliasChoices("creator", "author"))
     publisher: Optional[str] = None

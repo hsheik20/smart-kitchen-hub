@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { Icon } from '../components/Icon'
 import { UndoBanner } from '../components/UndoBanner'
 import { Badge, Banner, Sheet } from '../components/ui'
+import { useProviders } from '../hooks'
 import { href } from '../router'
 import { useStore } from '../state'
 
@@ -16,6 +17,8 @@ export function HomeScreen() {
   const toBuy = groceries.filter((g) => !g.purchased).length
   const available = inventory.filter((i) => i.availability === 'available').length
   const last = prefs.lastCooking
+  // Name the online sources this deployment has turned on; live availability is on the Recipes screen.
+  const online = (useProviders().data ?? []).filter((s) => s.provider !== 'seed' && s.state !== 'off').map((s) => s.name)
   return (
     <div className="screen-body home">
       <section className="home-hero">
@@ -25,7 +28,7 @@ export function HomeScreen() {
         <div className="home-status">
           <Badge tone="demo" icon="info">Demo mode</Badge>
           <Badge tone="neutral">Scanning is simulated</Badge>
-          <Badge tone="neutral">Original sample recipes</Badge>
+          <Badge tone="neutral">{online.length ? `Sample recipes + ${online.join(' + ')}` : 'Original sample recipes'}</Badge>
           {catalog.error
             ? <Badge tone="danger" icon="alert">Backend offline</Badge>
             : catalog.loading ? <Badge tone="neutral">Connecting…</Badge> : <Badge tone="olive" icon="check">Backend connected</Badge>}

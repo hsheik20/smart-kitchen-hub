@@ -13,11 +13,10 @@ import { RecipeScreen } from './screens/RecipeScreen'
 import { RecipesScreen } from './screens/RecipesScreen'
 import { ScanScreen } from './screens/ScanScreen'
 import { useStore } from './state'
+import { isKiosk } from './kiosk'
 
 const MIN_FRAME_WIDTH = 900
 
-/** `?mode=kiosk` is how the Pi's browser launches the app: maximized app window, no bezel, no preview toggle. */
-export const isKiosk = () => new URLSearchParams(window.location.search).get('mode') === 'kiosk'
 
 function screenFor(route: Route) {
   switch (route.name) {

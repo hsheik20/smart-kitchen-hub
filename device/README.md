@@ -127,3 +127,16 @@ Optional extra lines: `SKH_VISION_MODEL=` (default `claude-opus-5-5`) and `SKH_V
 Each real scan sends one photo to Anthropic over the internet. Without internet the app shows "Couldn't reach the AI service", and you can switch back to Simulated. Record test results in [docs/evaluation/ai-recognition-log.md](../docs/evaluation/ai-recognition-log.md).
 
 Official docs: [camera software](https://www.raspberrypi.com/documentation/accessories/camera-software.html) · [configuration](https://www.raspberrypi.com/documentation/computers/configuration.html) · [kiosk tutorial](https://www.raspberrypi.com/tutorials/how-to-use-a-raspberry-pi-in-kiosk-mode/)
+
+## Live recipes from TheMealDB (M4.3 — ADR-041)
+Off unless the service sets `SKH_RECIPE_SOURCES=themealdb`. On the Pi this lives in a systemd drop-in, so the main unit (localhost binding, camera, the private `ai.env` line) is not edited:
+```
+mkdir -p ~/.config/systemd/user/skh-backend.service.d
+printf '[Service]\nEnvironment=SKH_RECIPE_SOURCES=themealdb\n' > ~/.config/systemd/user/skh-backend.service.d/recipe-sources.conf
+systemctl --user daemon-reload && systemctl --user restart skh-backend
+curl -s http://127.0.0.1:8000/api/providers      # TheMealDB should report "ok"
+```
+To turn it off again, delete `recipe-sources.conf`, then run `daemon-reload` and restart the service. It needs internet. Without internet, the Recipes screen shows "TheMealDB: unavailable right now" and the four sample recipes are still listed. TheMealDB recipes opened before going offline stay readable from the in-memory cache until the service restarts.
+
+Backup taken before this deployment: `~/skh-backups/2026-12-03-pre-m43` (storage v3, restore steps in its `RESTORE.txt`). The M4.1a backup is kept.
+

@@ -1,5 +1,5 @@
 // Thin client for the FastAPI backend. All quantity/matching logic stays server-side.
-import type {
+import type { SourceStatus,
   DeductionApplyResponse, DeductionBatch, DeductionProposal, GroceryTransferResponse, Ingredient, InventoryItem, InventoryRecord,
   CameraStatus, MatchRequest, Recognition, RecognitionStatus, MatchResponse, Quantity, QuantityCombineResult, Recipe, ScanResult, StockStatus, UnitInfo,
 } from './types'
@@ -59,6 +59,8 @@ export const api = {
   ingredients: () => request<Ingredient[]>('/api/ingredients'),
   units: () => request<UnitInfo[]>('/api/units'),
   recipe: (id: string) => request<Recipe>(`/api/recipes/${encodeURIComponent(id)}/full`),
+  /** Recipe sources turned on in this deployment and their status (ADR-040/041). */
+  providers: () => request<SourceStatus[]>('/api/providers'),
   match: (body: MatchRequest) => request<MatchResponse>('/api/recipes/match', post(body)),
   stockStatus: (items: InventoryItem[]) =>
     request<StockStatus[]>('/api/inventory/stock-status', post({ inventory: items.map(toRecord) })),

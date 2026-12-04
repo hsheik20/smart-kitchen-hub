@@ -8,9 +8,9 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 from starlette.concurrency import run_in_threadpool
 
-from .config import cors_origins, static_dir
+from .config import cors_origins, recipe_sources, static_dir
 from .catalog import BY_ID, INGREDIENTS, clean_text, lookup_id
-from .providers import RecipeRegistry, SeedProvider, SourceUnavailable
+from .providers import RecipeRegistry, SeedProvider, SourceUnavailable, TheMealDBProvider
 from .deductions import preview_deduction
 from .apply import DeductionInputError, UndoConflictError, apply_deduction, combine_quantities, undo_deduction
 from .inventory import InventoryInputError, resolve_inventory
@@ -48,8 +48,9 @@ from .units import UNITS
 app = FastAPI(title="Smart Kitchen Hub API", version="0.2.0")
 
 # Every endpoint reads recipes through this registry (M4.1a, ADR-040). Seed works offline;
-# external providers (TheMealDB, M4.3) are added here and may fail without breaking the others.
-_REGISTRY = RecipeRegistry([SeedProvider()])
+# online sources (TheMealDB, M4.3, ADR-041) are turned on with SKH_RECIPE_SOURCES and may fail
+# without breaking the others. Unset = sample recipes only (tests, CI, Render).
+_REGISTRY = RecipeRegistry([SeedProvider(), *(TheMealDBProvider() for s in recipe_sources() if s == "themealdb")])
 
 
 def get_registry() -> RecipeRegistry:
@@ -189,7 +190,9 @@ def ingredients():
 @app.post("/api/recipes/match", response_model=MatchResponse)
 def match(request: MatchRequest, registry: RecipeRegistry = Depends(get_registry)):
     try:
-        ingredient_ids = sorted(resolve_inventory(request.inventory).by_ingredient_id)
+        resolved = resolve_inventory(request.inventory)
+        # What's actually in the kitchen (not items marked out) decides what online sources search for.
+        ingredient_ids = sorted(i for i, rec in resolved.by_ingredient_id.items() if rec.availability != "out")
         recipes, sources = registry.candidates(ingredient_ids)
         return match_recipes(recipes, request).model_copy(update={"sources": sources})
     except InventoryInputError as exc:

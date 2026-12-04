@@ -493,5 +493,7 @@ input[type="checkbox"], input[type="radio"] { width: 26px; height: 26px; flex: n
 .attribution { display: grid; grid-template-columns: max-content 1fr; gap: 2px 12px; margin: 0 0 6px; }
 .attribution dt { font-size: .8rem; text-transform: uppercase; letter-spacing: .05em; color: var(--muted); align-self: center; }
 .attribution dd { margin: 0; }
+.attribution dd { overflow-wrap: anywhere; }
+.link-text { color: var(--muted); }
 .sources-line { display: flex; flex-wrap: wrap; gap: 4px 14px; margin: 0 0 6px; }
 .sources-line .source-down { color: var(--warn); }

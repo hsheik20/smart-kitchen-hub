@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { api, toRecord } from './api'
 import { addToGroceryList, summarize } from './grocery'
 import { useStore, type NewGroceryItem } from './state'
-import type { MatchResponse, Recipe } from './types'
+import type { MatchResponse, Recipe, SourceStatus } from './types'
 
 export interface Async<T> {
   data: T | null
@@ -38,6 +38,11 @@ export function useMatches(opts: { applyTimeFilter: boolean } = { applyTimeFilte
     servings: prefs.servings,
   }
   return useAsync(() => api.match(body), [JSON.stringify(body)])
+}
+
+/** Recipe sources turned on in this deployment (seed always; TheMealDB when SKH_RECIPE_SOURCES enables it). */
+export function useProviders(): Async<SourceStatus[]> {
+  return useAsync(() => api.providers(), [])
 }
 
 export function useRecipe(id: string): Async<Recipe> {

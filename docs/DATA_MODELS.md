@@ -81,7 +81,8 @@ class RecipeSource(BaseModel):
     provider: str                       # "seed" | "themealdb" | "creator-import"
     provider_recipe_id: str | None = None
     name: str                           # attribution shown to the user
-    url: HttpUrl | None = None
+    url: HttpUrl | None = None          # the recipe's page at the provider
+    original_url: HttpUrl | None = None # where the provider says it came from (M4.3, ADR-041)
     author: str | None = None           # implemented as `creator` (+ `publisher`), Dec 3, ADR-040
     license_note: str | None = None     # what use is permitted and why
     instruction_display_allowed: bool
