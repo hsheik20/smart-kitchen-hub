@@ -499,3 +499,10 @@ input[type="checkbox"], input[type="radio"] { width: 26px; height: 26px; flex: n
 .line-equipment strong { color: var(--warn); }
 .sources-line { display: flex; flex-wrap: wrap; gap: 4px 14px; margin: 0 0 6px; }
 .sources-line .source-down { color: var(--warn); }
+
+/* M4.4 top 5 / 10 / all */
+.top-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; margin: 4px 0 10px; }
+.top-bar .showing { margin: 0; }
+.ranking-rules { margin: 0 0 12px; padding-left: 22px; font-size: .9rem; }
+.ranking-rules li { margin: 2px 0; }
+.recipe-card h2 .rank { color: var(--muted); font-weight: 600; margin-right: 2px; }

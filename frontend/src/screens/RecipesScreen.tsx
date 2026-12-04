@@ -1,5 +1,6 @@
 // Recipe discovery via POST /api/recipes/match (quantity-aware; computed by the backend).
 import { Icon } from '../components/Icon'
+import { useState } from 'react'
 import { Badge, Banner, EmptyState, ErrorState, Loading, ScreenHeader, Stepper, Toggle } from '../components/ui'
 import { minutesLabel } from '../format'
 import { groceryFromMatch } from '../grocery'
@@ -9,10 +10,16 @@ import { useStore } from '../state'
 import type { RecipeMatch } from '../types'
 
 const TIMES: (number | null)[] = [null, 20, 30, 45, 60]
+const TOPS: (5 | 10 | null)[] = [5, 10, null]
 
 export function RecipesScreen() {
   const { prefs, setPrefs, inventory } = useStore()
   const { data, loading, error, reload } = useMatches()
+  const [showRules, setShowRules] = useState(false)
+  const top = prefs.topN === undefined ? 5 : prefs.topN
+  const shown = data ? (top === null ? data.matches : data.matches.slice(0, top)) : []
+  const active = [prefs.maxMinutes !== null && `≤ ${prefs.maxMinutes} min`, prefs.assumeStaples && 'staples assumed',
+    `servings ${prefs.servings}`].filter(Boolean).join(' · ')
 
   return (
     <div className="screen-body recipes fit">
@@ -76,9 +83,33 @@ export function RecipesScreen() {
                 <EmptyState icon="clock" title="No recipes fit this time limit"
                   action={<button type="button" className="btn btn-secondary" onClick={() => setPrefs({ maxMinutes: null })}>Show all</button>} />
               ) : (
-                <ul className={`recipe-grid${loading ? ' is-stale' : ''}`}>
-                  {data.matches.map((m) => <li key={m.recipe_id}><RecipeCard match={m} /></li>)}
-                </ul>
+                <>
+                  <div className="top-bar">
+                    <div className="chip-row" role="radiogroup" aria-label="How many recipes to show">
+                      {TOPS.map((t) => (
+                        <button key={t ?? 'all'} type="button" role="radio" aria-checked={top === t}
+                          className={`chip${top === t ? ' on' : ''}`} onClick={() => setPrefs({ topN: t })}>
+                          {t === null ? 'All' : `Top ${t}`}
+                        </button>
+                      ))}
+                    </div>
+                    <p className="hint showing">Showing {shown.length} of {data.matches.length} · {active}</p>
+                    {(data.ranking_rules?.length ?? 0) > 0 && (
+                      <button type="button" className="btn btn-ghost btn-sm" aria-expanded={showRules} onClick={() => setShowRules((v) => !v)}>
+                        <Icon name="info" size={18} /> How recipes are ordered
+                      </button>
+                    )}
+                  </div>
+                  {showRules && (
+                    <ol className="ranking-rules">
+                      {data.ranking_rules!.map((r) => <li key={r.code}>{r.description}</li>)}
+                      <li className="muted">Ratings are never used for ordering.</li>
+                    </ol>
+                  )}
+                  <ul className={`recipe-grid${loading ? ' is-stale' : ''}`}>
+                    {shown.map((m, i) => <li key={m.recipe_id}><RecipeCard match={m} rank={i + 1} /></li>)}
+                  </ul>
+                </>
               )}
             </>
           )}
@@ -88,7 +119,7 @@ export function RecipesScreen() {
   )
 }
 
-function RecipeCard({ match: m }: { match: RecipeMatch }) {
+function RecipeCard({ match: m, rank }: { match: RecipeMatch; rank: number }) {
   const addToGrocery = useAddToGrocery()
   const needed = groceryFromMatch(m)
   // Reasons already shown as labelled lines (or as the sample badge) are not repeated.
@@ -105,7 +136,7 @@ function RecipeCard({ match: m }: { match: RecipeMatch }) {
           <span>{pct === null ? '—' : `${pct}%`}</span>
         </div>
         <div>
-          <h2>{m.title}</h2>
+          <h2><span className="rank" aria-label={`Number ${rank}`}>#{rank}</span> {m.title}</h2>
           <p className="meta">
             <span><Icon name="clock" size={18} /> {minutesLabel(m.total_minutes)}</span>
             <span><Icon name="users" size={18} /> {m.servings_requested && m.scale_factor ? `For ${m.servings_requested} (recipe serves ${m.servings})` : `Serves ${m.servings ?? '?'}`}</span>

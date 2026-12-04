@@ -248,6 +248,7 @@ class RecipeMatch(BaseModel):
     kitchen_uses: int = 0      # distinct non-staple kitchen ingredients the recipe uses (ADR-042)
     special_equipment: list[str] = []
     rank_reasons: list[str]
+    reason_rules: list[str] = []   # one ranking-rule code per reason, or "info" (M4.4)
     rating: Optional[RecipeRating] = None
 
 
@@ -269,6 +270,12 @@ class SourceStatus(BaseModel):
     message: str
 
 
+class RankingRule(BaseModel):
+    """One step of the deterministic order recipes are listed in (M4.4, SKH-29)."""
+    code: str
+    description: str
+
+
 class MatchResponse(BaseModel):
     sources: list[SourceStatus] = []      # one entry per provider (ADR-040)
     matches: list[RecipeMatch]
@@ -276,6 +283,7 @@ class MatchResponse(BaseModel):
     inventory_conflicts: list[InventoryConflict] = []   # ADR-039; empty unless old saved data needs a choice
     assume_staples: bool
     data_note: str
+    ranking_rules: list[RankingRule] = []   # the order, step by step (M4.4)
 
 
 # ---------------------------------------------------------------- deductions

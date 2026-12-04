@@ -133,10 +133,18 @@ await shot('03-kitchen'); await measure('kitchen')
 // ---------------------------------------------------------------- 2. recipe shortage → grocery
 await hash('#/recipes'); await sleep(500)
 await check('recipe cards show the match basis; seed recipes are fully checkable (M4.2)', async () => {
-  const cards = await ev(`__t.all('.recipe-card').map(c=>[c.querySelector('.match-meter span').textContent, c.querySelector('.line-basis')?.textContent ?? '', c.querySelectorAll('.line-cant:not(.line-optional)').length, c.querySelector('h2').textContent, c.querySelector('.line-optional')?.textContent.replace(/\\s+/g,' ').trim() ?? ''])`)
+  const cards = await ev(`__t.all('.recipe-card').map(c=>[c.querySelector('.match-meter span').textContent, c.querySelector('.line-basis')?.textContent ?? '', c.querySelectorAll('.line-cant:not(.line-optional)').length, c.querySelector('h2').textContent.replace(/^#\\d+\\s*/, ''), c.querySelector('.line-optional')?.textContent.replace(/\\s+/g,' ').trim() ?? ''])`)
   return cards
 }, (v) => v.length === 4 && v.every(([pct, basis, cant]) => /^\d+%$/.test(pct) && /^Match based on all \d+ required ingredients$/.test(basis) && cant === 0)
   && v.filter((c) => c[4]).map((c) => c[3] + ': ' + c[4]).join() === 'Garlic Zucchini Rice: Optional can’t check: fresh basil (not in the ingredient catalog)')
+await check('top 5 / 10 / all: numbered cards, "showing N of M", ordering rules listed, ratings excluded (M4.4)', async () => {
+  const before = [await ev(`__t.all('.recipe-card h2 .rank').map(e=>e.textContent).join()`), await ev(`__t.q('.top-bar .showing').textContent`),
+    await ev(`__t.all('.top-bar [role=radio]').map(b=>b.textContent+(b.getAttribute('aria-checked')==='true'?'*':'')).join()`)]
+  await ev(`__t.all('.top-bar button').find(b=>b.textContent.includes('How recipes are ordered')).click()`); await sleep(200)
+  const rules = await ev(`__t.all('.ranking-rules li').map(l=>l.textContent)`)
+  await ev(`__t.all('.top-bar button').find(b=>b.textContent.includes('How recipes are ordered')).click()`); await sleep(100)
+  return [...before, rules.length, rules[rules.length - 1]]
+}, (v) => v[0] === '#1,#2,#3,#4' && /^Showing 4 of 4 · /.test(v[1]) && v[2] === 'Top 5*,Top 10,All' && v[3] === 11 && v[4] === 'Ratings are never used for ordering.')
 await check('recipe card adds missing items to grocery list', async () => {
   await ev(`__t.q('[aria-label*="for Sweet Potato Skillet"]').click()`); await sleep(700)
   return ev(`__t.state().groceries.map(g=>g.display_name+'='+(g.quantity.display_text||g.quantity.amount))`)

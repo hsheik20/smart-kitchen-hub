@@ -19,6 +19,7 @@ export const DEFAULT_PREFS: Prefs = {
   servings: 2,
   maxMinutes: null,
   assumeStaples: false,
+  topN: 5,
   lastCooking: null,
 }
 

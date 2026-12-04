@@ -363,11 +363,14 @@ def test_same_original_recipe_from_two_providers_is_listed_once():
 def test_dishes_using_more_kitchen_items_rank_first_without_excluding_simple_ones():
     inv = [{"id": i, "ingredient_id": i, "display_name": i, "availability": "available",
             "quantity": {"amount": None, "unit": None, "accuracy": "unknown"}, "low_stock_threshold": None}
-           for i in ("chicken", "rice", "onion")]
+           for i in ("chicken", "rice", "onion", "garlic")]
     recipes = [to_recipe(SOLO_ARROZ, POLICY), to_recipe(POLLO, POLICY)]
     res = match_recipes(recipes, MatchRequest(inventory=inv, assume_staples=True))
     order = [m.recipe_id for m in res.matches]
-    assert order.index("tinyplates:pollo-arroz") < order.index("tinyplates:arroz-blanco")
+    assert order.index("tinyplates:pollo-arroz") < order.index("tinyplates:arroz-blanco")   # both ready: substantial first
+    without_garlic = [x for x in inv if x["id"] != "garlic"]
+    res2 = match_recipes(recipes, MatchRequest(inventory=without_garlic, assume_staples=True))
+    assert [m.recipe_id for m in res2.matches][0] == "tinyplates:arroz-blanco"           # cookable now beats missing garlic
     solo = next(m for m in res.matches if m.recipe_id == "tinyplates:arroz-blanco")
     assert solo.kitchen_uses == 1 and any("Uses only 1" in r for r in solo.rank_reasons)
 

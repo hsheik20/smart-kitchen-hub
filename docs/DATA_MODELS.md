@@ -320,3 +320,5 @@ SQLite tables: `ingredients`, `recipes` (canonical JSON document + indexed colum
 | `matched`, `missing`, `match_pct` mixed into the recipe | separate `RecipeMatch` response |
 
 *Dec 3, ADR-042:* `Recipe.language` (two-letter code of the language the steps are written in, when known), `RecipeIngredient.original_text` (the source's own line, original language, at most 200 characters) and `RecipeMatch.kitchen_uses` (distinct non-staple kitchen ingredients the recipe uses; used for ranking) were added. All are optional, so older data stays valid.
+
+*Dec 3, ADR-044 (M4.4):* `RecipeMatch.reason_rules` (one ranking-rule code per reason, or `info`), `MatchResponse.ranking_rules` (the ordered list of `{code, description}`), and the browser preference `prefs.topN` (5, 10, or `null` for all; default 5). Defaults are merged in, so saved data needs no migration.

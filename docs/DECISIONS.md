@@ -353,3 +353,17 @@ Status: accepted as direction (owner, Dec 3); not implemented. Order: after Tiny
 - The current user rule is `identifier="chrom*" serverDecoration="no"`.
 - Screen: 1024×600 at scale 1. Chromium 154.
 - The side window's app ID, its touch-close path and the keyboard's effect are to be found in a reversible experiment.
+
+## ADR-044 — Explainable Top 5 / Top 10 / All (M4.4 / SKH-29, Dec 3, 2026)
+Status: implemented and owner-approved (Dec 3); not yet on the Pi.
+
+**Decisions:**
+- **One ordering.** The order is the existing deterministic sort, published step by step as `MatchResponse.ranking_rules`: time limit (hard filter; unknown time kept), coverage group, **ready to cook now** (nothing missing or short among the checkable ingredients; added at the owner's final review, Dec 3), 2+ kitchen ingredients used, standard before Thermomix-style, share of checkable ingredients on hand (fewer can't-check break ties), fewer missing, fewer shortfalls, shorter time (unknown last), then title.
+- **Reasons name their rules.** Each reason on a card carries a rule code in `RecipeMatch.reason_rules`, or `info` when it explains the card without affecting the order (for example, assumed staples or unknown servings).
+- **Ratings are never used for ordering.** A test confirms that changing every recipe's rating doesn't change the order.
+- **The view is client-side.** The UI shows the top 5 by default, with Top 10 and All as touch chips saved in the browser preferences. "Showing N of M" names the active filters. A "How recipes are ordered" panel lists the rules and states that ratings aren't used. Cards are numbered.
+- **No new server state, and no storage migration:** preference defaults are merged in.
+
+**Trade-off:** a recipe you can cook now that uses only one kitchen ingredient ranks above a bigger dish that is missing something. Among ready recipes, bigger dishes come first. Tiny Plates' own top 12 already prefers bigger dishes, and roundup pages are excluded.
+
+**Rationale:** these choices meet the SKH-29 acceptance criteria without a second ranking path. The order stays a single deterministic function that already has tests.

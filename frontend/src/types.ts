@@ -106,6 +106,7 @@ export interface RecipeMatch {
   kitchen_uses?: number            // non-staple kitchen ingredients used (ADR-042)
   special_equipment?: string[]
   rank_reasons: string[]
+  reason_rules?: string[]          // one ranking-rule code per reason, or "info" (M4.4)
   rating: RecipeRating | null
 }
 
@@ -118,8 +119,12 @@ export interface SourceStatus {
   message: string
 }
 
+/** One step of the deterministic order recipes are listed in (M4.4). */
+export interface RankingRule { code: string; description: string }
+
 export interface MatchResponse {
   sources: SourceStatus[]
+  ranking_rules?: RankingRule[]
   matches: RecipeMatch[]
   unmapped_inventory: string[]
   inventory_conflicts: InventoryConflict[]
@@ -206,6 +211,8 @@ export interface Prefs {
   servings: number
   maxMinutes: number | null
   assumeStaples: boolean
+  /** How many recipes to list: 5, 10, or null for all (M4.4). */
+  topN?: 5 | 10 | null
   lastCooking: { recipeId: string; title: string; step: number } | null
 }
 

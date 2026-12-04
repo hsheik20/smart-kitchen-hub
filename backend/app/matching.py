@@ -23,6 +23,7 @@ from .models import (
     IngredientCheck,
     MatchRequest,
     MatchResponse,
+    RankingRule,
     Recipe,
     RecipeIngredient,
     RecipeMatch,
@@ -122,42 +123,48 @@ def match_recipe(
                 and not (BY_ID.get(c.ingredient_id) and BY_ID[c.ingredient_id].is_staple)})
 
     reasons: list[str] = []
+    rules: list[str] = []
+
+    def add(rule: str, text: str) -> None:
+        reasons.append(text)
+        rules.append(rule)
+
     if required and checkable == 0:
-        reasons.append("None of the required ingredients can be checked (not in the ingredient catalog); ranked last")
+        add("coverage", "None of the required ingredients can be checked (not in the ingredient catalog); ranked last")
     elif not missing:
-        reasons.append(("All checkable ingredients on hand" if cant else "All required ingredients on hand")
+        add("ready", ("All checkable ingredients on hand" if cant else "All required ingredients on hand")
                        + (" (some assumed staples)" if assumed else ""))
     else:
-        reasons.append(f"Missing {len(missing)} required: {', '.join(missing)}")
+        add("missing", f"Missing {len(missing)} required: {', '.join(missing)}")
     if cant:
-        reasons.append(f"Can't check {len(cant)} of {len(required)} (not in the ingredient catalog): {', '.join(cant)}")
+        add("coverage", f"Can't check {len(cant)} of {len(required)} (not in the ingredient catalog): {', '.join(cant)}")
     if coverage_group(checkable, len(required)) == 1:
-        reasons.append(f"Only {checkable} of {len(required)} required ingredients can be checked; "
+        add("coverage", f"Only {checkable} of {len(required)} required ingredients can be checked; "
                        "ranked after recipes that can be checked more fully")
     if uses == 1 and inventory.kitchen_size >= 2:
-        reasons.append("Uses only 1 of your ingredients; dishes using more of them are listed first")
+        add("kitchen_uses", "Uses only 1 of your ingredients; dishes using more of them are listed first")
     if shortages:
-        reasons.append(f"Not enough: {', '.join(shortages)}")
+        add("shortfall", f"Not enough: {', '.join(shortages)}")
     if cannot:
-        reasons.append(f"Amount not compared (unknown amount or incompatible units): {', '.join(cannot)}")
+        add("info", f"Amount not compared (unknown amount or incompatible units): {', '.join(cannot)}")
     if checkable and not missing and not shortages and not cannot and not assumed and not cant:
-        reasons.append("Enough of every required ingredient")
+        add("shortfall", "Enough of every required ingredient")
     if assumed:
-        reasons.append(f"Assumed pantry staples (not in inventory): {', '.join(assumed)}")
+        add("info", f"Assumed pantry staples (not in inventory): {', '.join(assumed)}")
     if max_minutes is not None:
         if recipe.total_minutes is None:
-            reasons.append("Total time unknown; not filtered by time limit")
+            add("time_limit", "Total time unknown; not filtered by time limit")
         else:
-            reasons.append(f"Fits {max_minutes}-min limit ({recipe.total_minutes} min)")
+            add("time_limit", f"Fits {max_minutes}-min limit ({recipe.total_minutes} min)")
     conflicted = [c.display_name for c in required if inventory.conflict_for_id(c.ingredient_id)]
     if conflicted:
-        reasons.append(f"Needs a choice in My Kitchen (several items count as the same ingredient): {', '.join(conflicted)}")
+        add("info", f"Needs a choice in My Kitchen (several items count as the same ingredient): {', '.join(conflicted)}")
     if servings is not None and factor is None:
-        reasons.append("Recipe servings unknown; amounts shown as written")
+        add("info", "Recipe servings unknown; amounts shown as written")
     if recipe.special_equipment:
-        reasons.append(f"Needs special equipment: {', '.join(recipe.special_equipment)}")
+        add("equipment", f"Needs special equipment: {', '.join(recipe.special_equipment)}")
     if recipe.source.is_sample_data:
-        reasons.append("Original sample recipe (demo data)")
+        add("info", "Original sample recipe (demo data)")
 
     return RecipeMatch(
         recipe_id=recipe.id,
@@ -181,8 +188,25 @@ def match_recipe(
         kitchen_uses=uses,
         special_equipment=recipe.special_equipment,
         rank_reasons=reasons,
+        reason_rules=rules,
         rating=recipe.rating,
     )
+
+
+# The order recipes are listed in (M4.4, SKH-29). Every reason on a card names one of these codes, or
+# "info" when it explains the card but doesn't affect the order. Ratings are never used.
+RANKING_RULES: list[RankingRule] = [
+    RankingRule(code="time_limit", description="Recipes over your time limit are left out; recipes with an unknown time are kept and marked."),
+    RankingRule(code="coverage", description="Recipes whose required ingredients can mostly be checked come before ones with many can't-check ingredients."),
+    RankingRule(code="ready", description="Recipes you can cook now (nothing missing or short among the ingredients that can be checked) come first."),
+    RankingRule(code="kitchen_uses", description="Among those, dishes that use 2 or more of your own ingredients come before ones that use 0 or 1."),
+    RankingRule(code="equipment", description="Standard recipes come before ones that need a Thermomix-style appliance."),
+    RankingRule(code="match", description="A higher share of the checkable ingredients on hand ranks higher; fewer can't-check ingredients break ties."),
+    RankingRule(code="missing", description="Fewer missing required ingredients ranks higher."),
+    RankingRule(code="shortfall", description="Fewer ingredients you don't have enough of ranks higher."),
+    RankingRule(code="total_time", description="Shorter total time ranks higher; unknown time comes last."),
+    RankingRule(code="title", description="Alphabetical by title, so the order is always the same."),
+]
 
 
 def match_recipes(recipes: list[Recipe], request: MatchRequest) -> MatchResponse:
@@ -196,7 +220,11 @@ def match_recipes(recipes: list[Recipe], request: MatchRequest) -> MatchResponse
     # can't-check ingredients breaking ties (a no-op when every ingredient is in the catalog).
     # Within a coverage group, dishes using 2+ of the kitchen's own ingredients come before ones using
     # 0-1 (ADR-042), so "how to cook rice" doesn't crowd out real dishes; nothing is excluded.
-    matches.sort(key=lambda m: (coverage_group(m.checkable_count, m.required_count), 0 if m.kitchen_uses >= 2 else 1,
+    # Within a coverage group: recipes you can cook now (nothing missing or short among the checkable
+    # ingredients) first (owner, Dec 3); then, within each, dishes using 2+ of the kitchen's own ingredients.
+    matches.sort(key=lambda m: (coverage_group(m.checkable_count, m.required_count),
+                                0 if not m.missing and not m.shortages else 1,
+                                0 if m.kitchen_uses >= 2 else 1,
                                 1 if THERMOMIX_FAMILY & set(m.special_equipment) else 0,   # standard recipes first
                                 -(m.match_pct if m.match_pct is not None else -1), len(m.cant_check),
                                 len(m.missing), len(m.shortages),
@@ -207,4 +235,5 @@ def match_recipes(recipes: list[Recipe], request: MatchRequest) -> MatchResponse
         inventory_conflicts=inventory.conflict_summaries(),
         assume_staples=request.assume_staples,
         data_note=DATA_NOTE,
+        ranking_rules=RANKING_RULES,
     )
