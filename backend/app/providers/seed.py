@@ -19,7 +19,7 @@ class SeedProvider:
     def __init__(self, recipes: Optional[list[Recipe]] = None):
         self._by_local: dict[str, Recipe] = {r.id: _namespaced(r) for r in (RECIPES if recipes is None else recipes)}
 
-    def candidates(self, ingredient_ids: list[str]) -> list[Recipe]:
+    def candidates(self, ingredient_ids: list[str], filters=None) -> list[Recipe]:
         return list(self._by_local.values())   # only four recipes: always match against all of them
 
     def get(self, local_id: str) -> Optional[Recipe]:

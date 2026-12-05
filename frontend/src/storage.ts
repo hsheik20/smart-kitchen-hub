@@ -20,6 +20,9 @@ export const DEFAULT_PREFS: Prefs = {
   maxMinutes: null,
   assumeStaples: false,
   topN: 5,
+  skillLevel: 'beginner',
+  mealType: null,
+  cuisine: null,
   lastCooking: null,
 }
 

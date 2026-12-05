@@ -1,7 +1,8 @@
 // Recipe discovery via POST /api/recipes/match (quantity-aware; computed by the backend).
 import { Icon } from '../components/Icon'
 import { useState } from 'react'
-import { Badge, Banner, EmptyState, ErrorState, Loading, ScreenHeader, Stepper, Toggle } from '../components/ui'
+import { Badge, Banner, EmptyState, ErrorState, Loading, ScreenHeader, Sheet, Stepper, Toggle } from '../components/ui'
+import { CUISINES, MEAL_TYPES, cuisineLabel, mealTypeLabel } from '../discovery'
 import { minutesLabel } from '../format'
 import { groceryFromMatch } from '../grocery'
 import { useAddToGrocery, useMatches } from '../hooks'
@@ -16,9 +17,13 @@ export function RecipesScreen() {
   const { prefs, setPrefs, inventory } = useStore()
   const { data, loading, error, reload } = useMatches()
   const [showRules, setShowRules] = useState(false)
+  const [cuisineOpen, setCuisineOpen] = useState(false)
+  const mealType = prefs.mealType ?? null
+  const cuisine = prefs.cuisine ?? null
+  const filtered = mealType !== null || cuisine !== null
   const top = prefs.topN === undefined ? 5 : prefs.topN
   const shown = data ? (top === null ? data.matches : data.matches.slice(0, top)) : []
-  const active = [prefs.maxMinutes !== null && `≤ ${prefs.maxMinutes} min`, prefs.assumeStaples && 'staples assumed',
+  const active = [mealTypeLabel(mealType), cuisineLabel(cuisine), prefs.maxMinutes !== null && `≤ ${prefs.maxMinutes} min`, prefs.assumeStaples && 'staples assumed',
     `servings ${prefs.servings}`].filter(Boolean).join(' · ')
 
   return (
@@ -49,10 +54,24 @@ export function RecipesScreen() {
         </aside>
 
         <section className="results scroll-y" aria-live="polite">
+          <div className="discover-bar">
+            <div className="chip-row" role="radiogroup" aria-label="Meal type">
+              <button type="button" role="radio" aria-checked={mealType === null} className={`chip${mealType === null ? ' on' : ''}`}
+                onClick={() => setPrefs({ mealType: null })}>All</button>
+              {MEAL_TYPES.map((m) => (
+                <button key={m.id} type="button" role="radio" aria-checked={mealType === m.id} className={`chip${mealType === m.id ? ' on' : ''}`}
+                  onClick={() => setPrefs({ mealType: m.id })}>{m.label}</button>
+              ))}
+            </div>
+            <button type="button" className={`btn btn-secondary cuisine-btn${cuisine ? ' on' : ''}`} onClick={() => setCuisineOpen(true)}>
+              Cuisine: {cuisineLabel(cuisine) ?? 'Any'} <Icon name="right" size={18} />
+            </button>
+          </div>
           {inventory.length === 0 && (
             <Banner tone="info" icon="info" title="My Kitchen is empty"
               action={<a className="btn btn-secondary" href={href({ name: 'scan' })}>Add ingredients</a>}>
-              Every recipe will show as missing ingredients until you add some.
+              {filtered ? 'Browsing by your filters. Add ingredients to see what you can cook now.'
+                : 'Pick a meal type or cuisine above to browse recipes, or add ingredients to match against your kitchen.'}
             </Banner>
           )}
           {error && <ErrorState message={error} onRetry={reload} />}
@@ -80,8 +99,13 @@ export function RecipesScreen() {
                 <p className="hint">Not used for matching (not in catalog): {data.unmapped_inventory.join(', ')}</p>
               )}
               {data.matches.length === 0 ? (
-                <EmptyState icon="clock" title="No recipes fit this time limit"
-                  action={<button type="button" className="btn btn-secondary" onClick={() => setPrefs({ maxMinutes: null })}>Show all</button>} />
+                filtered
+                  ? <EmptyState icon="book" title="No recipes match these filters"
+                      action={<button type="button" className="btn btn-secondary" onClick={() => setPrefs({ mealType: null, cuisine: null })}>Clear filters</button>}>
+                      Sample recipes have no cuisine set, and online recipes need internet.
+                    </EmptyState>
+                  : <EmptyState icon="clock" title="No recipes fit this time limit"
+                      action={<button type="button" className="btn btn-secondary" onClick={() => setPrefs({ maxMinutes: null })}>Show all</button>} />
               ) : (
                 <>
                   <div className="top-bar">
@@ -115,6 +139,20 @@ export function RecipesScreen() {
           )}
         </section>
       </div>
+      {cuisineOpen && (
+        <Sheet title="Choose a cuisine" onClose={() => setCuisineOpen(false)}>
+          <div className="cuisine-grid" role="radiogroup" aria-label="Cuisine">
+            {[{ id: null as string | null, label: 'Any cuisine', group: undefined as string | undefined }, ...CUISINES].map((c) => (
+              <button key={c.id ?? 'any'} type="button" role="radio" aria-checked={cuisine === c.id}
+                className={`chip cuisine-chip${cuisine === c.id ? ' on' : ''}`}
+                onClick={() => { setPrefs({ cuisine: c.id }); setCuisineOpen(false) }}>
+                <span>{c.label}</span>{c.group && <small>region: {c.group}</small>}
+              </button>
+            ))}
+          </div>
+          <p className="hint">Cuisine comes from the recipe source. Sample recipes have none set, so they only appear under “Any cuisine”.</p>
+        </Sheet>
+      )}
     </div>
   )
 }

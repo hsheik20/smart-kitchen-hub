@@ -513,3 +513,20 @@ input[type="checkbox"], input[type="radio"] { width: 26px; height: 26px; flex: n
 .qr-code { width: 240px; height: 240px; flex: none; border-radius: 6px; }
 .qr-details { flex: 1 1 260px; min-width: 0; }
 .qr-url { overflow-wrap: anywhere; font-size: .9rem; }
+
+/* M4.5 hub guidance: visibly separate from the creator's text */
+.dir-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+.before-start ul { margin: 4px 0 8px; padding-left: 20px; }
+.hub-note { font-size: .82rem; margin: 6px 0 0; }
+.hub-tip { margin: 8px 0 4px; padding: 8px 12px; border-left: 4px solid var(--olive, #5b6b2f); background: var(--sage-soft, rgba(120,140,90,.12)); border-radius: 8px; font-size: .92rem; }
+.hub-tip p { margin: 0; }
+.hub-tip .hub-tip-head { display: flex; align-items: center; gap: 6px; font-weight: 600; font-size: .82rem; color: var(--muted); margin-bottom: 2px; }
+.hub-tip.safety { border-left-color: var(--warn); background: var(--warn-soft); }
+.cook-level { display: flex; align-items: center; gap: 8px; margin-top: 12px; }
+
+/* ADR-048 meal-type and cuisine filters */
+.discover-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin-bottom: 10px; }
+.cuisine-btn.on { border-color: var(--olive); color: var(--olive-ink); font-weight: 600; }
+.cuisine-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+.cuisine-chip { min-height: 56px; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; }
+.cuisine-chip small { font-size: .72rem; font-weight: 400; color: var(--muted); line-height: 1.2; }

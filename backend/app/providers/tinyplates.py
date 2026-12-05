@@ -155,7 +155,7 @@ class TinyPlatesProvider:
         ids = sorted(i for i in set(ingredient_ids) if i in BY_ID and not BY_ID[i].is_staple)
         return [BY_ID[i].name for i in ids][:MAX_PANTRY_INGREDIENTS]
 
-    def candidates(self, ingredient_ids: list[str]) -> list[Recipe]:
+    def candidates(self, ingredient_ids: list[str], filters=None) -> list[Recipe]:
         names = self.pantry_terms(ingredient_ids)
         languages = self._policy.allowed_languages
         if not names or not languages or not self._configured:

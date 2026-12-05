@@ -26,6 +26,7 @@ from typing import Any, Callable, Optional
 import httpx
 
 from ..catalog import BY_ID
+from ..discovery import CATEGORIES_FOR, CUISINES, MAX_CUISINE_QUERIES, DiscoveryFilters, area_matches
 from ..models import Recipe, SourceStatus
 from .base import SourceUnavailable
 from .mealdb_parse import PROVIDER_ID, PROVIDER_NAME, SITE, meal_to_recipe
@@ -121,15 +122,22 @@ class TheMealDBProvider:
             raise SourceUnavailable(self.name)
         return data
 
-    def _filter(self, term: str) -> list[str]:
-        hit, ids = self._filters.get(term)
+    def _summaries(self, kind: str, value: str) -> list[tuple[str, Optional[str]]]:
+        """(meal id, strArea) rows from filter.php?<kind>=<value>; kind is i (ingredient), c (category) or
+        a (area). Search summaries include strArea, so cuisine needs no extra lookups (ADR-048)."""
+        key = f"{kind}:{value}"
+        hit, rows = self._filters.get(key)
         if hit:
-            return ids
-        meals = self._get_json("filter.php", {"i": term}).get("meals")
-        ids = [str(m["idMeal"]) for m in meals if isinstance(m, dict) and str(m.get("idMeal", "")).isdigit()] \
+            return rows
+        meals = self._get_json("filter.php", {kind: value}).get("meals")
+        rows = [(str(m["idMeal"]), m.get("strArea") if isinstance(m.get("strArea"), str) else None)
+                for m in meals if isinstance(m, dict) and str(m.get("idMeal", "")).isdigit()] \
             if isinstance(meals, list) else []   # "meals": null means no matches
-        self._filters.put(term, ids)
-        return ids
+        self._filters.put(key, rows)
+        return rows
+
+    def _filter(self, term: str) -> list[str]:
+        return [mid for mid, _ in self._summaries("i", term)]
 
     def _lookup(self, meal_id: str) -> Optional[Recipe]:
         hit, recipe = self._meals.get(meal_id)
@@ -152,10 +160,11 @@ class TheMealDBProvider:
         return self._clock() < self._down_until
 
     # ------------------------------------------------------------------ RecipeProvider
-    def candidates(self, ingredient_ids: list[str]) -> list[Recipe]:
+    def candidates(self, ingredient_ids: list[str], filters: Optional[DiscoveryFilters] = None) -> list[Recipe]:
+        f = filters or DiscoveryFilters()
         terms = query_terms(ingredient_ids)
-        if not terms:
-            return []
+        if not terms and not f.active:
+            return []                        # empty kitchen and no filter: nothing to search for
         if self._cooling_down():
             raise SourceUnavailable(self.name)
         deadline = self._clock() + self._budget
@@ -163,28 +172,55 @@ class TheMealDBProvider:
         def remaining() -> float:
             return max(0.0, deadline - self._clock())
 
-        futures = {self._pool.submit(self._filter, term): ing for ing, term in terms}
-        done, _ = wait(futures, timeout=remaining())
+        # Where candidates come from: the kitchen's ingredients, or (empty kitchen) the chosen filter.
+        sources: dict = {}
+        if terms:
+            for ing, term in terms:
+                sources[self._pool.submit(self._summaries, "i", term)] = ing
+        elif f.cuisine:
+            for country in CUISINES[f.cuisine][1][:MAX_CUISINE_QUERIES]:
+                sources[self._pool.submit(self._summaries, "a", country)] = "browse"
+        else:
+            for cat in CATEGORIES_FOR[f.meal_type]:
+                sources[self._pool.submit(self._summaries, "c", cat)] = "browse"
+        # Meal-type membership: the category lists that make up that type (cached). Positive membership
+        # only: a meal from another or unknown category is never treated as part of the type.
+        members = {cat: self._pool.submit(self._summaries, "c", cat) for cat in CATEGORIES_FOR[f.meal_type]} if f.meal_type else {}
+
+        wait(list(sources) + list(members.values()), timeout=remaining())
         hits: dict[str, set[str]] = {}
+        areas: dict[str, Optional[str]] = {}
         answered = 0
-        for fut in done:
-            if fut.exception() is None:
+        for fut, label in sources.items():
+            if fut.done() and fut.exception() is None:
                 answered += 1
-                for meal_id in fut.result():
-                    hits.setdefault(meal_id, set()).add(futures[fut])
+                for meal_id, area in fut.result():
+                    hits.setdefault(meal_id, set()).add(label)
+                    areas.setdefault(meal_id, area)
         if answered == 0:
             self._start_cooldown()
             raise SourceUnavailable(self.name)
 
+        ids = list(hits)
+        if f.cuisine:
+            ids = [i for i in ids if areas.get(i) is None or area_matches(areas[i], f.cuisine)]
+        loaded = {cat: {mid for mid, _ in fut.result()} for cat, fut in members.items() if fut.done() and fut.exception() is None}
+        if f.meal_type and loaded:          # lists that didn't arrive: matching's hard filter still applies
+            in_type = set().union(*loaded.values())
+            if len(loaded) == len(members):
+                ids = [i for i in ids if i in in_type]
+            else:
+                ids = sorted(ids, key=lambda i: i not in in_type)   # partial lists: known members first
+
         # Meals that use more of the kitchen's queried ingredients first; id breaks ties (stable).
-        ranked = sorted(hits, key=lambda mid: (-len(hits[mid]), int(mid)))[:MAX_LOOKUPS]
+        ranked = sorted(ids, key=lambda mid: (-len(hits[mid]), int(mid)))[:MAX_LOOKUPS]
         lookups = [self._pool.submit(self._lookup, mid) for mid in ranked]
         wait(lookups, timeout=remaining())
-        finished = [f for f in lookups if f.done() and f.exception() is None]
+        finished = [x for x in lookups if x.done() and x.exception() is None]
         if lookups and not finished:
             self._start_cooldown()
             raise SourceUnavailable(self.name)
-        return [f.result() for f in finished if f.result() is not None]   # keeps the ranked order
+        return [x.result() for x in finished if x.result() is not None]   # keeps the ranked order
 
     def get(self, local_id: str) -> Optional[Recipe]:
         if not local_id.isdigit() or len(local_id) > 10:

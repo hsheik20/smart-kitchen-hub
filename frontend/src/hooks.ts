@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { api, toRecord } from './api'
 import { addToGroceryList, summarize } from './grocery'
 import { useStore, type NewGroceryItem } from './state'
-import type { MatchResponse, Recipe, SourceStatus } from './types'
+import type { Guidance, MatchResponse, Recipe, SkillLevel, SourceStatus } from './types'
 
 export interface Async<T> {
   data: T | null
@@ -36,6 +36,9 @@ export function useMatches(opts: { applyTimeFilter: boolean } = { applyTimeFilte
     assume_staples: prefs.assumeStaples,
     max_minutes: opts.applyTimeFilter ? prefs.maxMinutes : null,
     servings: prefs.servings,
+    // Meal type and cuisine narrow the Recipes list only; single-recipe views turn them off with the time filter.
+    meal_type: opts.applyTimeFilter ? prefs.mealType ?? null : null,
+    cuisine: opts.applyTimeFilter ? prefs.cuisine ?? null : null,
   }
   return useAsync(() => api.match(body), [JSON.stringify(body)])
 }
@@ -43,6 +46,11 @@ export function useMatches(opts: { applyTimeFilter: boolean } = { applyTimeFilte
 /** Recipe sources turned on in this deployment (seed always; TheMealDB when SKH_RECIPE_SOURCES enables it). */
 export function useProviders(): Async<SourceStatus[]> {
   return useAsync(() => api.providers(), [])
+}
+
+/** Hub guidance for a recipe at the chosen level (M4.5). */
+export function useGuidance(id: string, level: SkillLevel): Async<Guidance> {
+  return useAsync(() => api.guidance(id, level), [id, level])
 }
 
 export function useRecipe(id: string): Async<Recipe> {

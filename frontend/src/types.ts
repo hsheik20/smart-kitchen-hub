@@ -137,6 +137,8 @@ export interface MatchRequest {
   assume_staples: boolean
   max_minutes: number | null
   servings: number | null
+  meal_type?: MealType | null      // ADR-048: hard filters
+  cuisine?: string | null
 }
 
 /** Creator, publisher and provider are separate roles; unknown ones are null, never guessed (ADR-040). */
@@ -197,6 +199,8 @@ export interface Recipe {
   rating: RecipeRating | null
   language?: string | null         // language the steps are written in, when known
   special_equipment?: string[]     // appliances most kitchens lack, e.g. "Thermomix" (ADR-042)
+  meal_types?: string[]            // ADR-048
+  cuisines?: string[]
 }
 
 export interface StockStatus {
@@ -211,6 +215,11 @@ export interface Prefs {
   servings: number
   maxMinutes: number | null
   assumeStaples: boolean
+  /** Discovery filters (ADR-048). */
+  mealType?: MealType | null
+  cuisine?: string | null
+  /** Cooking guidance level (M4.5). */
+  skillLevel?: SkillLevel
   /** How many recipes to list: 5, 10, or null for all (M4.4). */
   topN?: 5 | 10 | null
   lastCooking: { recipeId: string; title: string; step: number } | null
@@ -363,3 +372,29 @@ export interface LastDeduction {
   batch: DeductionBatch
   recipe_title: string
 }
+
+// ------------------------------------------------------------ guidance (M4.5, ADR-047)
+export type SkillLevel = 'beginner' | 'experienced'
+
+/** A Smart Kitchen Hub tip: hub content, shown beside the creator's unchanged step. */
+export interface GuidanceTip {
+  id: string
+  title: string
+  text: string
+  safety: boolean
+  step_number: number | null       // null: about the recipe as a whole
+}
+
+export interface Guidance {
+  recipe_id: string
+  level: SkillLevel
+  hub_content_note: string
+  before_you_start: string[]
+  tips: GuidanceTip[]
+  safety_notes: string[]
+  directions_shown: boolean
+  original_url: string | null
+}
+
+// ------------------------------------------------------------ discovery filters (ADR-048)
+export type MealType = 'breakfast' | 'main' | 'dessert' | 'starter' | 'side'

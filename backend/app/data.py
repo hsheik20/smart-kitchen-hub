@@ -44,6 +44,7 @@ def _q(amount: str | None, unit: str | None, text: str, accuracy: str = "exact")
 RAW_RECIPES: list[dict[str, Any]] = [
     {
         "id": "chicken-rice-bowl",
+        "meal_types": ["main"],   # authored: all four are mains; cuisine left unset, not guessed (ADR-048)
         "title": "Simple Chicken & Vegetable Rice Bowl",
         "source": SAMPLE_SOURCE,
         "servings": 2, "prep_minutes": 10, "cook_minutes": 25, "total_minutes": 35,
@@ -75,6 +76,7 @@ RAW_RECIPES: list[dict[str, Any]] = [
     },
     {
         "id": "sheet-pan-chicken",
+        "meal_types": ["main"],   # authored: all four are mains; cuisine left unset, not guessed (ADR-048)
         "title": "Sheet-Pan Chicken and Sweet Potato",
         "source": SAMPLE_SOURCE,
         "servings": 2, "prep_minutes": 15, "cook_minutes": 30, "total_minutes": 45,
@@ -110,6 +112,7 @@ RAW_RECIPES: list[dict[str, Any]] = [
     },
     {
         "id": "zucchini-rice",
+        "meal_types": ["main"],   # authored: all four are mains; cuisine left unset, not guessed (ADR-048)
         "title": "Garlic Zucchini Rice",
         "source": SAMPLE_SOURCE,
         "servings": 2, "prep_minutes": 5, "cook_minutes": 20, "total_minutes": 25,
@@ -139,6 +142,7 @@ RAW_RECIPES: list[dict[str, Any]] = [
     },
     {
         "id": "sweet-potato-skillet",
+        "meal_types": ["main"],   # authored: all four are mains; cuisine left unset, not guessed (ADR-048)
         "title": "Sweet Potato Skillet",
         "source": SAMPLE_SOURCE,
         "servings": 2, "prep_minutes": 10, "cook_minutes": 20, "total_minutes": 30,

@@ -17,6 +17,7 @@ from typing import Any, Optional
 from ..catalog import clean_text, lookup_id
 from .ingredient_aliases import PROVIDER_NAMES
 from .source_policy import SourcePolicy, domain_of
+from ..discovery import cuisines_for_area, meal_types_for_category
 from ..models import MAX_AMOUNT, Quantity, Recipe, RecipeIngredient, RecipeSource, RecipeStep
 
 PROVIDER_ID = "themealdb"
@@ -195,4 +196,6 @@ def meal_to_recipe(meal: dict[str, Any], retrieved_at: Optional[datetime] = None
     )
     return Recipe(id=f"{PROVIDER_ID}:{meal_id}", title=title[:120], source=source, servings=None,
                   prep_minutes=None, cook_minutes=None, total_minutes=None, ingredients=ingredients,
-                  steps=steps, tags=tags[:8], rating=None)
+                  steps=steps, tags=tags[:8], rating=None,
+                  meal_types=meal_types_for_category(meal.get("strCategory")),
+                  cuisines=cuisines_for_area(meal.get("strArea")))

@@ -6,13 +6,15 @@ import { Icon } from '../components/Icon'
 import { Badge, Banner, ErrorState, Loading, SampleBadge } from '../components/ui'
 import { minutesLabel } from '../format'
 import { groceryFromMatch } from '../grocery'
-import { useAddToGrocery, useMatches, useRecipe } from '../hooks'
+import { useAddToGrocery, useGuidance, useMatches, useRecipe } from '../hooks'
 import { href } from '../router'
 import { useStore } from '../state'
-import { CheckBadge, checksFor, isScaled, shownAmount } from './recipeParts'
+import { CheckBadge, HubTip, LevelSwitch, checksFor, isScaled, shownAmount } from './recipeParts'
 
 export function RecipeScreen({ id }: { id: string }) {
-  const { prefs, notify } = useStore()
+  const { prefs, notify, setPrefs } = useStore()
+  const level = prefs.skillLevel ?? 'beginner'
+  const guidance = useGuidance(id, level)
   const [qrUrl, setQrUrl] = useState<string | null>(null)   // kiosk: source shown as a QR code (ADR-045)
   const addToGrocery = useAddToGrocery()
   const recipe = useRecipe(id)
@@ -91,7 +93,18 @@ export function RecipeScreen({ id }: { id: string }) {
         </section>
 
         <section className="panel directions-panel" aria-labelledby="dir-h">
-          <h2 id="dir-h">Directions</h2>
+          <div className="dir-head">
+            <h2 id="dir-h">Directions</h2>
+            <LevelSwitch level={level} onChange={(skillLevel) => setPrefs({ skillLevel })} />
+          </div>
+          {guidance.data && (
+            <div className="callout before-start">
+              <h3><Icon name="flag" size={20} /> Before you start</h3>
+              <ul>{guidance.data.before_you_start.map((s) => <li key={s}>{s}</li>)}</ul>
+              {guidance.data.tips.filter((t) => t.step_number === null).map((t) => <HubTip key={t.id} tip={t} />)}
+              <p className="muted hub-note">{guidance.data.hub_content_note}</p>
+            </div>
+          )}
           {r.language && r.language !== 'en' && (
             <p className="hint original-language">Steps are shown as published, in {languageName(r.language)}. Ingredient names are shown in English as Tiny Plates normalizes them; the original lines are kept under each one.</p>
           )}
@@ -103,6 +116,7 @@ export function RecipeScreen({ id }: { id: string }) {
                   <div>
                     <p>{s.text}</p>
                     {s.safety_note && <p className="safety-inline"><Icon name="shield" size={16} /> {s.safety_note}</p>}
+                    {guidance.data?.tips.filter((t) => t.step_number === s.number).map((t) => <HubTip key={t.id} tip={t} />)}
                   </div>
                 </li>
               ))}

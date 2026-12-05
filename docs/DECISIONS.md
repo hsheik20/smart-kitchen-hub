@@ -410,3 +410,66 @@ Status: accepted (owner).
 - camera capture with simulated recognition works, and Real AI is still available.
 
 **Follow-up:** English-language providers and a local recipe library, after the showcase (roadmap, SKH-37).
+
+## ADR-047 — Beginner / Experienced guidance as separate hub content (M4.5 / SKH-28, Dec 4, 2026)
+Status: implemented; tip wording approved by the owner with adjustments (Dec 4).
+
+**Decisions:**
+- **Rules live in the backend.** `backend/app/guidance.py` holds 8 tips: knife safety, sautéing, garlic, simmer versus boil, rice, raw chicken safety, oven, and seasoning. Each has a Beginner text, which explains the technique and why it works, and a shorter Experienced text, which is a technical reminder.
+- **Selection is deterministic.**
+  - **Technique tips** need a step word, English or Spanish, matched accent-insensitively as whole words.
+  - **Ingredient tips** need a catalog ingredient in the recipe, and prefer a step that both mentions the ingredient and cooks it (so the garlic tip lands where the garlic is cooked, not where it's chopped).
+  - **Each tip appears once,** at its first fitting step.
+  - **Experienced** drops general, non-safety tips. **Safety tips** (knife, chicken, oven) appear at both levels.
+- **"Before you start":** a three-item checklist at Beginner; one line ("Mise en place before heat.") at Experienced. Special equipment is added at both levels. Recipes whose steps can't be shown get a line pointing to the original (a QR code on the kiosk), plus the ingredient tips.
+- **Hub content stays visibly separate.** Tips sit in labelled "Hub tip" or "Safety" boxes beside the creator's steps, with a note that the creator's steps are unchanged. The `/full` recipe is never altered.
+- **No numbers in hub text, with one exception.** Tips and checklist lines contain no digits, number words, units, times or temperatures. A test enforces this, and also checks that the rule catches known bad examples.
+  - **Exception (owner, Dec 4):** verified food-safety temperatures from `SAFETY_TEMPERATURES`, each with its source, and only inside safety tips. Today there is one: **165°F (74°C)** for poultry (USDA FSIS Safe Minimum Internal Temperature Chart).
+  - **Chicken tip:** it now tells users to check that temperature with a thermometer in the thickest part, and says colour and clear juices aren't reliable.
+  - **Still rejected:** recipe-specific times, amounts and cooking temperatures, and any unlisted temperature (tested).
+- **Delivery:** `GET /api/recipes/{id}/guidance?level=` and the saved preference `prefs.skillLevel` (default Beginner). The switch appears on the recipe page and in guided cooking.
+
+**Tests:** 43 backend tests in `tests/test_guidance.py` and 3 walkthrough checks (labelled tips beside unchanged steps, no digits in rendered tip text, Experienced shorter with safety kept, tips in guided cooking).
+
+**Owner review (Dec 4):**
+- **Wording approved**, with these changes:
+  - sautéing: only a packed, overcrowded pan causes steaming;
+  - simmering: no claim that it keeps meat tender;
+  - rice: rinsing suits many plain white-rice dishes, but not risotto, paella or sticky/sushi rice;
+  - oven: preheat when the recipe says so, not always before chopping.
+- **Tips never contradict the recipe.** A tip's `avoid_words` are checked against the title, steps and ingredient lines; if any match, the tip is not shown. The rice tip is hidden for risotto, arborio, paella, sushi, sticky or glutinous rice, and for "don't rinse" or "no lavar". The oven tip is hidden for "cold oven" or "sin precalentar".
+- **Chicken safety** with 165°F (74°C) approved. Safety tips stay at both levels.
+
+## ADR-048 — Meal-type and cuisine filters without a daily index (Dec 4, 2026)
+Status: implemented; approved by the owner with one change (Dec 4).
+
+**Findings (live API, Dec 4):**
+- **List endpoints give names only.** `list.php?c=list`, `list.php?a=list` and `categories.php` don't say which meals belong where, so they can't replace membership lists.
+- **Search summaries already include each meal's cuisine.** `filter.php?i=`, `?c=` and `?a=` all return `strArea`.
+- **Cuisine spellings are inconsistent.** A meal's `strArea` is an adjective ("British") or a country ("United States", "India"). `filter.php?a=` works reliably only with the country spelling from `list.php?a=list`: "American" and "Indian" return 0, while "United States" (34) and "India" (15) don't.
+
+**Decisions:**
+- **Vocabulary** (`backend/app/discovery.py`):
+  - **Meal types:** breakfast, main, dessert, starter, side, mapped from TheMealDB categories. Miscellaneous has no meal type.
+  - **Cuisines:** American, Italian, Indian, Mexican, Chinese, Japanese, Thai, each queried by one country.
+  - **Regions:** Mediterranean (Spain, Turkey, Italy, Greece, Tunisia, Morocco) and Middle Eastern (Turkey, Saudi Arabia, Egypt, Syria). Lebanon, Iran, Israel and Palestine have no TheMealDB meals.
+  - **Matching a recipe's cuisine** accepts both spellings.
+- **No daily index; requests are on demand, bounded and cached for 24 h.**
+  - **Cuisine with a kitchen:** filtered from the existing ingredient-search summaries, with **no extra calls**.
+  - **Meal type, positive membership only (owner change, Dec 4):** the category lists that make up the chosen type (Mains: Beef, Chicken, Goat, Lamb, Pasta, Pork, Seafood, Vegan, Vegetarian; the others one list each). A meal from Miscellaneous or an unknown or new category stays unclassified, never counted as a main by elimination.
+  - **Empty kitchen with a filter:** browse the cuisine's country lists (at most 6) or the meal type's category lists.
+  - **Lookups:** still at most 8.
+  - **Empty kitchen and no filter:** no calls.
+- **Hard filters for every source.** Matching keeps only recipes whose `meal_types`/`cuisines` include the choice. Unknown values never match a filter and are never guessed. The sample recipes are authored as mains with no cuisine.
+- **Ranking:** a new first rule, "filters", is listed under "How recipes are ordered". The rest of the order is unchanged (cookable first and so on).
+- **Interface:** the provider interface takes optional `filters`. The registry passes them only when set, so older providers work unchanged.
+- **UI:**
+  - meal-type chips and a "Cuisine" sheet with large chips, regions labelled;
+  - filters named in "Showing N of M";
+  - an empty-kitchen prompt to pick a filter;
+  - "No recipes match these filters" with Clear filters.
+  - The recipe page and guided cooking don't apply list filters, so a recipe's kitchen checks are always found.
+
+**Offline:** TheMealDB shows "unavailable" and the filters apply to the sample recipes only (Mains: 4; any cuisine: none), tested.
+
+**Tests:** 27 in `tests/test_filters.py` (mapping, rejected values, hard filters, no extra calls for cuisine, cached category lists, browsing by country, regions, request caching, combined filters with ranking, offline) and 2 walkthrough checks.

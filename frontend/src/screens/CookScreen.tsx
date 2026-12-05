@@ -2,14 +2,16 @@
 import { useEffect } from 'react'
 import { Icon } from '../components/Icon'
 import { Badge, ErrorState, Loading } from '../components/ui'
-import { useMatches, useRecipe } from '../hooks'
+import { useGuidance, useMatches, useRecipe } from '../hooks'
 import { href, navigate } from '../router'
 import { useStore } from '../state'
-import { CheckBadge, checksFor, isScaled, shownAmount } from './recipeParts'
+import { CheckBadge, HubTip, LevelSwitch, checksFor, isScaled, shownAmount } from './recipeParts'
 
 export function CookScreen({ id, step }: { id: string; step: number }) {
-  const { setPrefs } = useStore()
+  const { prefs, setPrefs } = useStore()
   const recipe = useRecipe(id)
+  const level = prefs.skillLevel ?? 'beginner'
+  const guidance = useGuidance(id, level)
   const matches = useMatches({ applyTimeFilter: false })
   const r = recipe.data
   const total = r?.steps.length ?? 0
@@ -79,6 +81,10 @@ export function CookScreen({ id, step }: { id: string; step: number }) {
             {current.safety_note && (
               <p className="safety-callout"><Icon name="shield" size={24} /> {current.safety_note}</p>
             )}
+            {guidance.data?.tips
+              .filter((t) => t.step_number === current.number || (current.number === 1 && t.step_number === null && t.safety))
+              .map((t) => <HubTip key={t.id} tip={t} />)}
+            <div className="cook-level"><span className="muted">Tips:</span><LevelSwitch level={level} onChange={(skillLevel) => setPrefs({ skillLevel })} /></div>
           </div>
           <aside className="cook-side" aria-label="Ingredients for this step">
             <h2>For this step</h2>

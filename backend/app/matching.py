@@ -16,6 +16,7 @@ from decimal import Decimal
 from typing import Optional
 
 from .catalog import BY_ID
+from .discovery import CUISINES, MEAL_TYPES
 from .providers.tinyplates_parse import THERMOMIX_FAMILY
 from .inventory import ResolvedInventory, resolve_inventory
 from .models import (
@@ -106,6 +107,8 @@ def match_recipe(
     servings: Optional[int] = None,
     assume_staples: bool = False,
     max_minutes: Optional[int] = None,
+    meal_type: Optional[str] = None,
+    cuisine: Optional[str] = None,
 ) -> RecipeMatch:
     factor = scale_factor(servings, recipe.servings)
     checks = [check_ingredient(i, inventory, factor, assume_staples) for i in recipe.ingredients]
@@ -151,6 +154,9 @@ def match_recipe(
         add("shortfall", "Enough of every required ingredient")
     if assumed:
         add("info", f"Assumed pantry staples (not in inventory): {', '.join(assumed)}")
+    if meal_type or cuisine:
+        picked = [MEAL_TYPES[meal_type] if meal_type else None, CUISINES[cuisine][0] if cuisine else None]
+        add("filters", f"Matches your filters: {' · '.join(p for p in picked if p)}")
     if max_minutes is not None:
         if recipe.total_minutes is None:
             add("time_limit", "Total time unknown; not filtered by time limit")
@@ -196,6 +202,7 @@ def match_recipe(
 # The order recipes are listed in (M4.4, SKH-29). Every reason on a card names one of these codes, or
 # "info" when it explains the card but doesn't affect the order. Ratings are never used.
 RANKING_RULES: list[RankingRule] = [
+    RankingRule(code="filters", description="Only recipes of the meal type and cuisine you picked are shown; a recipe whose meal type or cuisine isn't known is left out while that filter is on."),
     RankingRule(code="time_limit", description="Recipes over your time limit are left out; recipes with an unknown time are kept and marked."),
     RankingRule(code="coverage", description="Recipes whose required ingredients can mostly be checked come before ones with many can't-check ingredients."),
     RankingRule(code="ready", description="Recipes you can cook now (nothing missing or short among the ingredients that can be checked) come first."),
@@ -212,9 +219,13 @@ RANKING_RULES: list[RankingRule] = [
 def match_recipes(recipes: list[Recipe], request: MatchRequest) -> MatchResponse:
     inventory = resolve_inventory(request.inventory)
     matches = [
-        match_recipe(r, inventory, servings=request.servings, assume_staples=request.assume_staples, max_minutes=request.max_minutes)
+        match_recipe(r, inventory, servings=request.servings, assume_staples=request.assume_staples, max_minutes=request.max_minutes,
+                     meal_type=request.meal_type, cuisine=request.cuisine)
         for r in recipes
         if not (request.max_minutes is not None and r.total_minutes is not None and r.total_minutes > request.max_minutes)
+        # Meal type and cuisine are hard filters for every source (ADR-048); unknown values don't match.
+        and (request.meal_type is None or request.meal_type in r.meal_types)
+        and (request.cuisine is None or request.cuisine in r.cuisines)
     ]
     # Coverage group first (ADR-038); within a group the pre-M4.2 order is kept, with fewer
     # can't-check ingredients breaking ties (a no-op when every ingredient is in the catalog).

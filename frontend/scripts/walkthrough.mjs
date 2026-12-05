@@ -144,7 +144,7 @@ await check('top 5 / 10 / all: numbered cards, "showing N of M", ordering rules 
   const rules = await ev(`__t.all('.ranking-rules li').map(l=>l.textContent)`)
   await ev(`__t.all('.top-bar button').find(b=>b.textContent.includes('How recipes are ordered')).click()`); await sleep(100)
   return [...before, rules.length, rules[rules.length - 1]]
-}, (v) => v[0] === '#1,#2,#3,#4' && /^Showing 4 of 4 · /.test(v[1]) && v[2] === 'Top 5*,Top 10,All' && v[3] === 11 && v[4] === 'Ratings are never used for ordering.')
+}, (v) => v[0] === '#1,#2,#3,#4' && /^Showing 4 of 4 · /.test(v[1]) && v[2] === 'Top 5*,Top 10,All' && v[3] === 12 && v[4] === 'Ratings are never used for ordering.')
 await check('recipe card adds missing items to grocery list', async () => {
   await ev(`__t.q('[aria-label*="for Sweet Potato Skillet"]').click()`); await sleep(700)
   return ev(`__t.state().groceries.map(g=>g.display_name+'='+(g.quantity.display_text||g.quantity.amount))`)
@@ -418,6 +418,62 @@ await check('recipes show a quiet source-status line; cards link with namespaced
   return [await ev(`__t.q('.sources-line').textContent.replace(/\\s+/g,' ').trim()`), await ev(`__t.all('.recipe-card a.btn-primary').map(a=>a.getAttribute('href'))`)]
 }, (v) => v[0] === 'Recipe sources:Smart Kitchen Hub sample recipes · 4' && v[1].length === 4 && v[1].every((h) => h.startsWith('#/recipe/seed%3A')))
 await shot('25-recipes-sources'); await measure('recipes-sources')
+
+// ---------------------------------------------------------------- 8. Beginner / Experienced guidance (M4.5, ADR-047)
+await check('hub tips sit beside unchanged creator steps, labelled; no numbers in tip text; Beginner has the overview (M4.5)', async () => {
+  await ev(`localStorage.setItem('skh.state', JSON.stringify({...JSON.parse(localStorage.getItem('skh.state')), prefs: {...JSON.parse(localStorage.getItem('skh.state')).prefs, skillLevel: 'beginner'}}))`)
+  await hash('#/recipes'); await sleep(200); await hash('#/recipe/seed%3Azucchini-rice'); await sleep(900)
+  const steps = await ev(`__t.all('.step-list li > div > p:first-child').map(p=>p.textContent)`)
+  const api = await ev(`fetch('/api/recipes/seed%3Azucchini-rice/full').then(r=>r.json()).then(d=>d.steps.map(s=>s.text))`)
+  const tips = await ev(`__t.all('.hub-tip').map(t=>t.getAttribute('aria-label')+' | '+t.textContent)`)
+  const overview = await ev(`__t.all('.before-start li').length`)
+  const checked = await ev(`__t.q('.level-switch [aria-checked=true]').textContent`)
+  return [JSON.stringify(steps) === JSON.stringify(api), tips.length, tips.every((x) => x.startsWith('Smart Kitchen Hub tip:')),
+    tips.some((x) => /\d/.test(x.split(' | ')[1])), overview, checked]
+}, (v) => v[0] === true && v[1] >= 4 && v[2] && v[3] === false && v[4] >= 3 && v[5] === 'Beginner')
+await shot('26-guidance-beginner'); await measure('guidance-beginner')
+await check('Experienced: shorter tips, shorter overview, safety kept; choice is saved', async () => {
+  const before = await ev(`__t.all('.hub-tip').map(t=>t.textContent).join('').length`)
+  await ev(`__t.all('.level-switch button').find(b=>b.textContent==='Experienced').click()`); await sleep(700)
+  const after = await ev(`__t.all('.hub-tip').map(t=>t.textContent).join('').length`)
+  const safety = await ev(`__t.all('.hub-tip.safety').length`)
+  return [before, after, safety, await ev(`__t.all('.before-start li').length`), await ev(`__t.state().prefs.skillLevel`)]
+}, (v) => v[1] < v[0] && v[2] >= 1 && v[3] === 1 && v[4] === 'experienced')
+await check('guided cooking shows the tips for the current step', async () => {
+  await hash('#/cook/seed%3Azucchini-rice/3'); await sleep(800)
+  const r = [await ev(`__t.all('.cook-main .hub-tip').map(t=>t.getAttribute('aria-label')).join()`), await ev(`__t.q('.cook-main .step-text').textContent.startsWith('Sauté')`)]
+  await ev(`__t.all('.level-switch button').find(b=>b.textContent==='Beginner').click()`); await sleep(300)
+  return r
+}, (v) => v[0].includes('Sautéing') && v[0].includes('Garlic burns quickly') && v[1] === true)
+await shot('27-guidance-cook'); await measure('guidance-cook')
+
+// ---------------------------------------------------------------- 9. meal-type and cuisine filters (ADR-048)
+const tapChip = (label) => ev(`__t.all('.discover-bar [role=radio]').find(b=>b.textContent===${JSON.stringify(label)}).click()`)
+await check('meal-type chips: Mains keeps the 4 sample recipes and shows the filter; Breakfast offers Clear filters', async () => {
+  await hash('#/recipes'); await sleep(500)
+  await tapChip('Mains'); await sleep(700)
+  const mains = [await ev(`__t.all('.recipe-card').length`), await ev(`__t.q('.top-bar .showing').textContent`)]
+  await tapChip('Breakfast'); await sleep(700)
+  const breakfast = [await ev(`__t.all('.recipe-card').length`), await ev(`__t.q('.empty h2')?.textContent ?? ''`)]
+  await ev(`__t.all('.empty button').find(b=>b.textContent==='Clear filters').click()`); await sleep(700)
+  return [...mains, ...breakfast, await ev(`__t.all('.recipe-card').length`), await ev(`__t.state().prefs.mealType`)]
+}, (v) => v[0] === 4 && /· Mains ·/.test(v[1]) && v[2] === 0 && v[3] === 'No recipes match these filters' && v[4] === 4 && v[5] === null)
+await check('cuisine sheet: 10 large choices with regions labelled; sample recipes have no cuisine, so Indian shows none', async () => {
+  await ev(`__t.q('.cuisine-btn').click()`); await sleep(300)
+  const opts = await ev(`__t.all('.cuisine-chip').map(b=>b.textContent)`)
+  const sizes = await ev(`__t.all('.cuisine-chip').map(b=>b.offsetHeight)`)
+  await ev(`__t.all('.cuisine-chip').find(b=>b.textContent.startsWith('Indian')).click()`); await sleep(700)
+  const r = [opts.length, opts.filter((o) => o.includes('region:')).length, Math.min(...sizes), await ev(`__t.all('.recipe-card').length`),
+    await ev(`__t.q('.cuisine-btn').textContent.trim()`)]
+  await hash('#/recipe/seed%3Azucchini-rice'); await sleep(700)
+  r.push(await ev(`__t.all('.ing-list .badge').length`))     // kitchen checks still found while a filter is on
+  await hash('#/recipes'); await sleep(300)
+  await ev(`__t.q('.cuisine-btn').click()`); await sleep(200)
+  await ev(`__t.all('.cuisine-chip').find(b=>b.textContent==='Any cuisine').click()`); await sleep(600)
+  r.push(await ev(`__t.all('.recipe-card').length`))
+  return r
+}, (v) => v[0] === 10 && v[1] === 2 && v[2] >= 44 && v[3] === 0 && v[4] === 'Cuisine: Indian' && v[5] > 0 && v[6] === 4)
+await shot('28-filters'); await measure('filters')
 
 log.push('', 'LAYOUT (page = .main overflow; inner = regions that scroll inside their panel):', ...Object.entries(layout).map(([k, v]) => `  ${k}: ${JSON.stringify(v)}`))
 log.push('', 'CONSOLE / EXCEPTIONS:', ...(problems.length ? problems : ['  none']))

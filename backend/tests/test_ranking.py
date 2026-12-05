@@ -33,7 +33,7 @@ def test_every_reason_names_a_rule(kitchen, staples):
 
 def test_rules_are_published_in_order_and_ratings_are_not_among_them():
     res = match_recipes(RECIPES, MatchRequest(inventory=inv("chicken"), assume_staples=True))
-    assert [r.code for r in res.ranking_rules] == ["time_limit", "coverage", "ready", "kitchen_uses", "equipment", "match",
+    assert [r.code for r in res.ranking_rules] == ["filters", "time_limit", "coverage", "ready", "kitchen_uses", "equipment", "match",
                                                    "missing", "shortfall", "total_time", "title"]
     assert not any("rating" in r.description.lower() for r in res.ranking_rules)
 

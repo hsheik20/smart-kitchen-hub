@@ -61,7 +61,7 @@ class RecipeRegistry:
             log.warning("recipe provider %s failed on get: %s", provider.id, type(exc).__name__)
             raise SourceUnavailable(provider.name) from None
 
-    def candidates(self, ingredient_ids: list[str]) -> tuple[list[Recipe], list[SourceStatus]]:
+    def candidates(self, ingredient_ids: list[str], filters=None) -> tuple[list[Recipe], list[SourceStatus]]:
         """Recipes from every provider that answers, plus one status per provider."""
         recipes: list[Recipe] = []
         statuses: list[SourceStatus] = []
@@ -70,7 +70,8 @@ class RecipeRegistry:
         for provider in self._providers.values():
             try:
                 status = provider.status()
-                found = provider.candidates(ingredient_ids) if status.state == "ok" else []
+                found = (provider.candidates(ingredient_ids, filters) if filters is not None else provider.candidates(ingredient_ids)) \
+                    if status.state == "ok" else []
             except Exception as exc:
                 log.warning("recipe provider %s failed: %s", provider.id, type(exc).__name__)
                 statuses.append(SourceStatus(provider=provider.id, name=provider.name, state="unavailable",

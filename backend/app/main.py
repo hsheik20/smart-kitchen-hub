@@ -15,6 +15,8 @@ from .deductions import preview_deduction
 from .apply import DeductionInputError, UndoConflictError, apply_deduction, combine_quantities, undo_deduction
 from .inventory import InventoryInputError, resolve_inventory
 from .matching import match_recipes
+from .guidance import Guidance, guidance_for
+from .discovery import DiscoveryFilters
 from .transfer import TransferInputError, plan_transfer
 from .scans import MAX_IMAGE_BYTES, ScanInputError, VisionError, VisionProvider, default_provider, run_scan
 from .camera import CameraAdapter, CameraError, camera_from_env
@@ -165,6 +167,14 @@ def recipe_full(recipe_id: str, registry: RecipeRegistry = Depends(get_registry)
     return _recipe_or_404(registry, recipe_id)
 
 
+@app.get("/api/recipes/{recipe_id}/guidance", response_model=Guidance)
+def recipe_guidance(recipe_id: str, level: Literal["beginner", "experienced"] = "beginner",
+                    registry: RecipeRegistry = Depends(get_registry)):
+    """Beginner / Experienced hub tips and a "before you start" checklist (M4.5, ADR-047).
+    Hub content only: the creator's steps are returned unchanged by /full."""
+    return guidance_for(_recipe_or_404(registry, recipe_id), level)
+
+
 @app.get("/api/providers", response_model=list[SourceStatus])
 def providers(registry: RecipeRegistry = Depends(get_registry)):
     """Status of each recipe provider; makes no slow calls."""
@@ -195,7 +205,8 @@ def match(request: MatchRequest, registry: RecipeRegistry = Depends(get_registry
         resolved = resolve_inventory(request.inventory)
         # What's actually in the kitchen (not items marked out) decides what online sources search for.
         ingredient_ids = sorted(i for i, rec in resolved.by_ingredient_id.items() if rec.availability != "out")
-        recipes, sources = registry.candidates(ingredient_ids)
+        filters = DiscoveryFilters(meal_type=request.meal_type, cuisine=request.cuisine)
+        recipes, sources = registry.candidates(ingredient_ids, filters if filters.active else None)
         return match_recipes(recipes, request).model_copy(update={"sources": sources})
     except InventoryInputError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from None

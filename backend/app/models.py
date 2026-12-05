@@ -11,7 +11,7 @@ from decimal import Decimal
 from enum import Enum
 from typing import Literal, Optional
 
-from pydantic import AliasChoices, BaseModel, ConfigDict, Field, HttpUrl, model_validator
+from pydantic import AliasChoices, BaseModel, ConfigDict, Field, HttpUrl, field_validator, model_validator
 
 from .units import UNITS
 
@@ -135,6 +135,8 @@ class Recipe(BaseModel):
     tags: list[str] = []
     rating: Optional[RecipeRating] = None
     language: Optional[str] = Field(default=None, pattern=r"^[a-z]{2}$")   # language the steps are written in, when known
+    meal_types: list[str] = []   # e.g. ["main"]; from the provider's category, never guessed (ADR-048)
+    cuisines: list[str] = []     # our cuisine ids incl. groups, e.g. ["italian", "mediterranean"]; unknown = []
     special_equipment: list[str] = []   # appliances most kitchens lack, e.g. "Thermomix" (ADR-042)
 
     @model_validator(mode="after")
@@ -259,6 +261,16 @@ class MatchRequest(BaseModel):
     assume_staples: bool = False
     max_minutes: Optional[int] = Field(default=None, ge=1, le=1440)
     servings: Optional[int] = Field(default=None, ge=1, le=30)
+    meal_type: Optional[Literal["breakfast", "main", "dessert", "starter", "side"]] = None   # ADR-048
+    cuisine: Optional[str] = Field(default=None, max_length=30)
+
+    @field_validator("cuisine")
+    @classmethod
+    def _known_cuisine(cls, v: Optional[str]) -> Optional[str]:
+        from .discovery import CUISINES
+        if v is not None and v not in CUISINES:
+            raise ValueError(f"unknown cuisine '{v}'; expected one of {sorted(CUISINES)}")
+        return v
 
 
 class SourceStatus(BaseModel):

@@ -1,7 +1,8 @@
 // Pieces shared by the full recipe view and guided cooking (both render the same Recipe, ADR-013).
+import { Icon } from '../components/Icon'
 import { Badge } from '../components/ui'
 import { formatAmount, formatRecipeAmount } from '../format'
-import type { IngredientCheck, Recipe, RecipeMatch } from '../types'
+import type { GuidanceTip, IngredientCheck, Recipe, RecipeMatch, SkillLevel } from '../types'
 
 /** Checks align 1:1 with recipe.ingredients (backend preserves order); verify by name. */
 export function checksFor(recipe: Recipe, match: RecipeMatch | undefined): (IngredientCheck | undefined)[] {
@@ -31,4 +32,29 @@ export function CheckBadge({ check }: { check: IngredientCheck | undefined }) {
     case 'optional_missing': return null
     case 'cant_check': return <Badge tone="neutral">Can’t check · not in catalog</Badge>
   }
+}
+
+/** A Smart Kitchen Hub tip in its own labelled box, so it can't be mistaken for the creator's text (M4.5). */
+export function HubTip({ tip }: { tip: GuidanceTip }) {
+  return (
+    <aside className={`hub-tip${tip.safety ? ' safety' : ''}`} aria-label={`Smart Kitchen Hub tip: ${tip.title}`}>
+      <p className="hub-tip-head">
+        <Icon name={tip.safety ? 'shield' : 'info'} size={16} />
+        <span>{tip.safety ? 'Safety' : 'Hub tip'} · {tip.title}</span>
+      </p>
+      <p>{tip.text}</p>
+    </aside>
+  )
+}
+
+/** Beginner / Experienced switch (saved preference). */
+export function LevelSwitch({ level, onChange }: { level: SkillLevel; onChange: (l: SkillLevel) => void }) {
+  return (
+    <div className="chip-row level-switch" role="radiogroup" aria-label="Cooking guidance level">
+      {(['beginner', 'experienced'] as const).map((l) => (
+        <button key={l} type="button" role="radio" aria-checked={level === l} className={`chip${level === l ? ' on' : ''}`}
+          onClick={() => onChange(l)}>{l === 'beginner' ? 'Beginner' : 'Experienced'}</button>
+      ))}
+    </div>
+  )
 }
