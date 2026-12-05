@@ -473,3 +473,40 @@ Status: implemented; approved by the owner with one change (Dec 4).
 **Offline:** TheMealDB shows "unavailable" and the filters apply to the sample recipes only (Mains: 4; any cuisine: none), tested.
 
 **Tests:** 27 in `tests/test_filters.py` (mapping, rejected values, hard filters, no extra calls for cuisine, cached category lists, browsing by country, regions, request caching, combined filters with ranking, offline) and 2 walkthrough checks.
+
+## ADR-049 — Gordon, a minimal cooking assistant with deterministic tools and local timers (Dec 4, 2026)
+Status: implemented on the Mac; owner review pending; not on the Pi.
+
+**Model:**
+- `claude-haiku-5-5` is a known model ID in the installed `anthropic` SDK (2.14.0). It's the default for quick replies on the touchscreen.
+- Live availability for the device's API key can only be confirmed on the Pi (no key on the Mac). The first real question is that check. An unavailable model returns "isn't available to this API key", and `SKH_ASSISTANT_MODEL` changes it without code.
+
+**Decisions:**
+- **Backend** (`backend/app/assistant.py`):
+  - `POST /api/assistant/chat`: at most 8 turns of at most 500 characters, ending with the user; plus optional `recipe_id`, `step` and `kitchen`.
+  - `GET /api/assistant/status` reports configuration only and never calls the API.
+  - Uses the Messages API with client tools and a manual loop of at most 3 tool rounds, 500 output tokens, 15 s timeout and 1 retry. Errors map to friendly 503, 504 and 502 messages.
+- **Numbers come from our code.**
+  - `convert_units` runs `units.convert`, same kind only: weight↔volume is refused with "depends on the ingredient's density", and count units only match themselves.
+  - `set_timer` returns a timer for the device (1 second to 240 minutes).
+  - The system prompt tells Gordon to use these tools, never to calculate conversions himself, never to invent a recipe's quantities, times or temperatures, and to state the verified poultry temperature.
+- **What Gordon knows.**
+  - `recipe_context` returns title, ingredients and the current step **only for recipes the app may display**. For anything else it says "this recipe is on an external website you have not seen". The prompt also says Gordon has not seen any website.
+  - `my_kitchen` exists only in requests that carry kitchen names. The app sends them only when the user turns sharing on, which is off by default and never saved. Names only, no amounts.
+- **Privacy.**
+  - The key comes from the environment, server-side only.
+  - Chat history is kept in browser memory for the session (a React context): never saved to localStorage, sessionStorage or the server (tested).
+  - Logs record counts and timings only.
+- **Limits:** 20 requests per 10 minutes and 100 per day per client address, for real calls only. Simulated mode is local and unlimited.
+- **Simulated mode** (always available, labelled "Simulated Gordon: canned demo replies, not AI"): deterministic replies for timers, conversions and a few common substitutions. It's used when AI Gordon isn't set up, or when a request asks for it.
+- **Timers** (`frontend/src/timers.tsx`):
+  - At the app root, so they keep counting while you change screens. They need no network (tested with the network blocked).
+  - Stored as end times in `sessionStorage`, best effort, so a reload in the same session continues them.
+  - A chime via Web Audio plus a flashing "Done!" pill. Up to 6 at once. Shown in a strip on every screen.
+- **UI.**
+  - "Gordon" in the navigation (standalone screen), and "Ask Gordon" on the recipe page and in guided cooking. These open the panel in a sheet with the recipe, and the step in guided cooking, as context.
+  - A one-column panel that works at 512 px (tested): chat, quick questions, kitchen-sharing switch, and offline timers plus converter.
+
+**Tests:** 35 backend tests (mocked Claude client: tools, weight↔volume refusal, kitchen data only when shared, external-recipe context, bounded tool rounds, timeouts and offline, refusals, simulated mode, rate limits, API validation and errors) and 5 walkthrough checks (512 px layout and labels, a timer across screens while offline, kitchen sharing, no stored chat text, the converter, recipe context).
+
+**Pending:** an owner-enabled live test on the Pi (`SKH_ASSISTANT=on` in `ai.env`). Gordon in the left half of split-screen cooking (SKH-36) follows the owner's touch check of the labwc experiment.

@@ -3,6 +3,7 @@ import { useEffect } from 'react'
 import { Icon } from '../components/Icon'
 import { Badge, ErrorState, Loading } from '../components/ui'
 import { useGuidance, useMatches, useRecipe } from '../hooks'
+import { AskGordon } from '../components/AskGordon'
 import { href, navigate } from '../router'
 import { useStore } from '../state'
 import { CheckBadge, HubTip, LevelSwitch, checksFor, isScaled, shownAmount } from './recipeParts'
@@ -48,6 +49,7 @@ export function CookScreen({ id, step }: { id: string; step: number }) {
     <div className="screen-body cook">
       <div className="cook-top">
         <a className="btn btn-secondary" href={href({ name: 'recipe', id })}><Icon name="book" size={20} /> Full recipe</a>
+        <AskGordon recipeId={id} step={done ? undefined : step} />
         <div className="cook-title">
           <strong>{r.title}</strong>
           <span className="muted">{done ? 'All steps done' : `Step ${step} of ${total}`}{r.source.is_sample_data ? ' · sample recipe' : ''}</span>

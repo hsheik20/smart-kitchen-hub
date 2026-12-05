@@ -530,3 +530,33 @@ input[type="checkbox"], input[type="radio"] { width: 26px; height: 26px; flex: n
 .cuisine-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
 .cuisine-chip { min-height: 56px; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; }
 .cuisine-chip small { font-size: .72rem; font-weight: 400; color: var(--muted); line-height: 1.2; }
+
+/* ADR-049 Gordon + timers: one column, usable at 512 px (left half in split-screen cooking) */
+.gordon { display: flex; flex-direction: column; gap: 8px; min-width: 0; max-width: 720px; }
+.gordon-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.gordon-name { display: inline-flex; align-items: center; gap: 6px; font-weight: 700; font-size: 1.1rem; }
+.gordon-label { font-size: .82rem; margin: 0; }
+.gordon-log { display: flex; flex-direction: column; gap: 6px; max-height: 240px; min-height: 80px; overflow-y: auto; padding: 4px 2px; }
+.gordon-msg { max-width: 92%; padding: 8px 12px; border-radius: 12px; font-size: .95rem; overflow-wrap: anywhere; }
+.gordon-msg p { margin: 0; }
+.gordon-msg.user { align-self: flex-end; background: var(--olive); color: #fff; }
+.gordon-msg.assistant { align-self: flex-start; background: var(--sage-soft); }
+.gordon-msg.error { background: var(--warn-soft); }
+.gordon-msg small { display: block; margin-top: 4px; opacity: .85; }
+.gordon-quick .chip { font-size: .85rem; }
+.gordon-input { display: flex; gap: 8px; }
+.gordon-input input { flex: 1; min-width: 0; min-height: 48px; }
+.gordon-share { display: flex; align-items: center; gap: 8px; min-height: 44px; font-size: .9rem; }
+.gordon-share input { width: 22px; height: 22px; }
+.gordon-tools summary { min-height: 44px; display: flex; align-items: center; cursor: pointer; font-weight: 600; }
+.converter { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 8px; }
+.converter input { width: 80px; min-height: 44px; }
+.converter select { min-height: 44px; }
+.converter-out { flex-basis: 100%; margin: 4px 0 0; font-weight: 600; }
+.recipe-actions { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+.timer-bar { position: sticky; bottom: 0; display: flex; flex-wrap: wrap; gap: 6px; padding: 6px 0; z-index: 20; pointer-events: none; }
+.timer-pill { pointer-events: auto; display: inline-flex; align-items: center; gap: 6px; padding: 4px 6px 4px 12px; border-radius: 999px; background: var(--olive); color: #fff; box-shadow: 0 2px 8px rgba(0,0,0,.2); }
+.timer-pill.done { background: var(--warn); color: #000; animation: timer-flash 1s infinite; }
+.timer-pill .icon-btn { color: inherit; min-width: 44px; min-height: 44px; }
+.timer-left { font-variant-numeric: tabular-nums; }
+@keyframes timer-flash { 50% { opacity: .55; } }

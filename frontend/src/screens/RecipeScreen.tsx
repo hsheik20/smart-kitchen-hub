@@ -2,6 +2,7 @@
 import { useState } from 'react'
 import { isKiosk } from '../kiosk'
 import { SourceQrSheet } from '../components/SourceQrSheet'
+import { AskGordon } from '../components/AskGordon'
 import { Icon } from '../components/Icon'
 import { Badge, Banner, ErrorState, Loading, SampleBadge } from '../components/ui'
 import { minutesLabel } from '../format'
@@ -50,11 +51,14 @@ export function RecipeScreen({ id }: { id: string }) {
             <span className="muted">{r.rating ? `Rated ${r.rating.value}/${r.rating.scale_max} (${r.rating.provider})` : 'No ratings available'}</span>
           </p>
         </div>
-        {canShowSteps && (
-          <a className="btn btn-primary btn-lg" href={href({ name: 'cook', id: r.id, step: 1 })}>
-            <Icon name="chef" size={24} /> Start guided cooking
-          </a>
-        )}
+        <div className="recipe-actions">
+          <AskGordon recipeId={r.id} />
+          {canShowSteps && (
+            <a className="btn btn-primary btn-lg" href={href({ name: 'cook', id: r.id, step: 1 })}>
+              <Icon name="chef" size={24} /> Start guided cooking
+            </a>
+          )}
+        </div>
       </div>
 
       <div className="recipe-columns">

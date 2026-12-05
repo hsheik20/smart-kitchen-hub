@@ -143,3 +143,9 @@ To turn it off again, delete `recipe-sources.conf`, then run `daemon-reload` and
 Backup taken before this deployment: `~/skh-backups/2026-12-03-pre-m43` (storage v3, restore steps in its `RESTORE.txt`). The M4.1a backup is kept.
 
 Backup taken before the Dec 4 deployment (Tiny Plates, Top 5, QR links): `~/skh-backups/2026-12-04-pre-m43b` (storage v3, restore steps in its `RESTORE.txt`). Earlier backups are kept.
+
+## Gordon, the cooking assistant (ADR-049)
+- **Default:** simulated Gordon only, clearly labelled. Timers and the unit converter are real and work offline.
+- **To turn on AI Gordon:** the owner adds one line, `SKH_ASSISTANT=on`, to the private `~/.config/smart-kitchen-hub/ai.env` (the same file that holds `ANTHROPIC_API_KEY`), then restarts the service: `systemctl --user restart skh-backend`. The key stays on the Pi and is never sent to the browser.
+- **Optional:** `SKH_ASSISTANT_MODEL=` to use another model (default `claude-haiku-5-5`).
+- **Check:** `curl -s http://127.0.0.1:8000/api/assistant/status` should report `"real_available": true`. The first real question confirms the model is available to the key; an unavailable model shows a clear error.

@@ -1,5 +1,5 @@
 // Thin client for the FastAPI backend. All quantity/matching logic stays server-side.
-import type { Guidance, SkillLevel, SourceStatus,
+import type { AssistantConversion, AssistantReply, AssistantStatus, ChatTurn, Guidance, SkillLevel, SourceStatus,
   DeductionApplyResponse, DeductionBatch, DeductionProposal, GroceryTransferResponse, Ingredient, InventoryItem, InventoryRecord,
   CameraStatus, MatchRequest, Recognition, RecognitionStatus, MatchResponse, Quantity, QuantityCombineResult, Recipe, ScanResult, StockStatus, UnitInfo,
 } from './types'
@@ -88,6 +88,12 @@ export const api = {
     request<GroceryTransferResponse>('/api/grocery/transfer', post({ inventory: items.map(toRecord), items: transfer, choices })),
   combine: (pairs: { existing: Quantity | null; incoming: Quantity | null }[]) =>
     request<QuantityCombineResult[]>('/api/quantities/combine', post({ pairs })),
+  /** Gordon (ADR-049): the key stays on the server; kitchen names are sent only when the user shares them. */
+  assistantStatus: () => request<AssistantStatus>('/api/assistant/status'),
+  assistantChat: (body: { messages: ChatTurn[]; recipe_id?: string; step?: number; kitchen?: string[] }) =>
+    request<AssistantReply>('/api/assistant/chat', post(body)),
+  assistantConvert: (amount: string, from_unit: string, to_unit: string) =>
+    request<AssistantConversion>('/api/assistant/convert', post({ amount, from_unit, to_unit })),
 }
 
 /** Quantities sent to the API must not carry unknown keys or empty display text. */

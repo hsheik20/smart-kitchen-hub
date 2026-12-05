@@ -8,6 +8,7 @@ const ITEMS: { route: Route; label: string; icon: string; match: Route['name'][]
   { route: { name: 'kitchen' }, label: 'My Kitchen', icon: 'kitchen', match: ['kitchen'] },
   { route: { name: 'recipes' }, label: 'Recipes', icon: 'book', match: ['recipes', 'recipe', 'cook', 'review'] },
   { route: { name: 'grocery' }, label: 'Grocery', icon: 'cart', match: ['grocery'] },
+  { route: { name: 'gordon' }, label: 'Gordon', icon: 'chef', match: ['gordon'] },
 ]
 
 export function NavRail({ current, previewControl }: { current: Route; previewControl?: ReactNode }) {

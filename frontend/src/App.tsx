@@ -13,6 +13,8 @@ import { RecipeScreen } from './screens/RecipeScreen'
 import { RecipesScreen } from './screens/RecipesScreen'
 import { ScanScreen } from './screens/ScanScreen'
 import { useStore } from './state'
+import { GordonScreen } from './screens/GordonScreen'
+import { TimerBar } from './timers'
 import { isKiosk } from './kiosk'
 
 const MIN_FRAME_WIDTH = 900
@@ -28,6 +30,7 @@ function screenFor(route: Route) {
     case 'cook': return <CookScreen key={route.id} id={route.id} step={route.step} />
     case 'grocery': return <GroceryScreen />
     case 'review': return <ReviewScreen key={route.id} id={route.id} />
+    case 'gordon': return <GordonScreen />
   }
 }
 
@@ -80,6 +83,7 @@ export function App() {
           </div>
         )}
         {screenFor(route)}
+        <TimerBar />
         {toast && <div className="toast" role="status" aria-live="polite">{toast}</div>}
       </main>
       </div>

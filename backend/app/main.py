@@ -17,6 +17,8 @@ from .inventory import InventoryInputError, resolve_inventory
 from .matching import match_recipes
 from .guidance import Guidance, guidance_for
 from .discovery import DiscoveryFilters
+from .assistant import (AssistantError, AssistantReply, AssistantRequest, AssistantStatus, Conversion, Gordon,
+                        RateLimiter, assistant_status, convert_tool, gordon_from_env, simulated_reply)
 from .transfer import TransferInputError, plan_transfer
 from .scans import MAX_IMAGE_BYTES, ScanInputError, VisionError, VisionProvider, default_provider, run_scan
 from .camera import CameraAdapter, CameraError, camera_from_env
@@ -352,6 +354,60 @@ async def capture_scan(camera: CameraAdapter = Depends(get_camera), recognition:
         raise HTTPException(status_code=502, detail="The camera returned an unusable image. Try again, or choose a photo.") from None
     result.preview_data_url = f"data:{result.image.media_type};base64,{base64.b64encode(data).decode()}"
     return result
+
+
+# ------------------------------------------------- Gordon, the cooking assistant (ADR-049)
+_GORDON = gordon_from_env()
+_GORDON_LIMITS = RateLimiter()
+
+
+def get_gordon() -> Optional[Gordon]:
+    """Dependency so tests can swap in a Gordon with a mocked client."""
+    return _GORDON
+
+
+def get_gordon_limits() -> RateLimiter:
+    return _GORDON_LIMITS
+
+
+@app.get("/api/assistant/status", response_model=AssistantStatus)
+def assistant_status_endpoint(gordon: Optional[Gordon] = Depends(get_gordon)):
+    """Whether AI Gordon is set up; never calls the API and never reveals the key."""
+    return assistant_status(gordon)
+
+
+@app.post("/api/assistant/chat", response_model=AssistantReply)
+def assistant_chat(body: AssistantRequest, request: Request, gordon: Optional[Gordon] = Depends(get_gordon),
+                   limits: RateLimiter = Depends(get_gordon_limits), registry: RecipeRegistry = Depends(get_registry)):
+    """One question to Gordon. Simulated when asked for, or when AI Gordon isn't available (labelled)."""
+    real = gordon is not None and assistant_status(gordon).real_available and body.mode == "auto"
+    if not real:
+        return simulated_reply(body)
+    blocked = limits.check(request.client.host if request.client else "unknown")
+    if blocked:
+        raise HTTPException(status_code=429, detail=blocked)
+    recipe = None
+    if body.recipe_id:
+        try:
+            recipe = registry.get(body.recipe_id)
+        except SourceUnavailable:
+            recipe = None
+    try:
+        return gordon.reply(body, recipe)
+    except AssistantError as exc:
+        raise HTTPException(status_code=exc.status, detail=exc.message) from None
+
+
+class ConvertRequest(BaseModel):
+    amount: str
+    from_unit: str
+    to_unit: str
+
+
+@app.post("/api/assistant/convert", response_model=Conversion)
+def assistant_convert(body: ConvertRequest):
+    """The deterministic converter Gordon uses, for the app's own converter (works offline)."""
+    return convert_tool(body.amount, body.from_unit, body.to_unit)
 
 
 # ------------------------------------------------- built frontend (Pi kiosk, ADR-031)

@@ -475,6 +475,58 @@ await check('cuisine sheet: 10 large choices with regions labelled; sample recip
 }, (v) => v[0] === 10 && v[1] === 2 && v[2] >= 44 && v[3] === 0 && v[4] === 'Cuisine: Indian' && v[5] > 0 && v[6] === 4)
 await shot('28-filters'); await measure('filters')
 
+const secs = (mmss) => { const [m, s] = String(mmss).split(':').map(Number); return m * 60 + s }
+// ---------------------------------------------------------------- 10. Gordon + timers (ADR-049; simulated mode, no key in tests)
+await ev(`window.__sent = []; if (!window.__origFetch) { window.__origFetch = window.fetch; window.fetch = (u, o) => { if (String(u).includes('/api/assistant/chat')) window.__sent.push(JSON.parse(o.body)); return window.__origFetch(u, o) } }`)
+await check('Gordon at 512 px: labelled simulated, no sideways scroll, nav item present', async () => {
+  await viewport(512, 600); await hash('#/gordon'); await sleep(800)
+  return [await ev(`!!__t.all('.nav a').find(a=>a.textContent.includes('Gordon'))`), await ev(`__t.q('.gordon .badge').textContent`),
+    await ev(`__t.q('.gordon-label').textContent.startsWith('Simulated Gordon')`), await ev(`document.documentElement.scrollWidth <= window.innerWidth`),
+    await ev(`__t.q('.gordon-share input').checked`)]
+}, (v) => v[0] && v[1] === 'Simulated' && v[2] && v[3] && v[4] === false)
+await shot('29-gordon-512'); await measure('gordon-512')
+await check('a chat timer starts locally and keeps counting across screens with the network blocked; no kitchen sent while sharing is off', async () => {
+  await ev(`__t.all('.gordon-quick button').find(b=>b.textContent==='Set a timer for 10 minutes').click()`); await sleep(1200)
+  const reply = await ev(`__t.all('.gordon-msg.assistant p').map(p=>p.textContent).pop()`)
+  const sentKitchen = await ev(`window.__sent.map(b=>'kitchen' in b && b.kitchen !== undefined)`)
+  const t1 = await ev(`__t.q('.timer-pill .timer-left')?.textContent`)
+  await ev(`window.__blockNet = true; window.__f2 = window.fetch; window.fetch = () => Promise.reject(new TypeError('offline'))`)
+  await hash('#/recipes'); await sleep(2300)
+  const t2 = await ev(`__t.q('.timer-pill .timer-left')?.textContent`)
+  await ev(`window.fetch = window.__f2`)
+  return [reply, sentKitchen.join(), t1, t2]
+}, (v) => v[0].startsWith('(Simulated) Timer started') && v[1] === 'false' && /^(10:00|9:5\d)$/.test(v[2]) && v[3] && secs(v[3]) < secs(v[2]))
+await check('kitchen names are sent only after turning sharing on; chat text is never saved to browser storage', async () => {
+  await hash('#/gordon'); await sleep(500)
+  await ev(`__t.q('.gordon-share input').click()`); await sleep(100)
+  await ev(`(()=>{const i=__t.q('.gordon-input input'); const set=Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set; set.call(i,'What can I use instead of buttermilk?'); i.dispatchEvent(new Event('input',{bubbles:true}))})()`)
+  await ev(`__t.q('.gordon-input button').click()`); await sleep(1000)
+  const last = await ev(`window.__sent[window.__sent.length-1]`)
+  const stored = await ev(`JSON.stringify(localStorage) + JSON.stringify(sessionStorage)`)
+  await ev(`__t.q('.gordon-share input').click()`)
+  return [Array.isArray(last.kitchen) && last.kitchen.length > 0, stored.includes('buttermilk'), stored.includes('Gordon')]
+}, (v) => v[0] === true && v[1] === false && v[2] === false)
+await check('converter: exact same-kind conversion; weight to volume refused', async () => {
+  await ev(`__t.q('.gordon-tools').open = true`); await sleep(100)
+  const setVal = (sel, val) => ev(`(()=>{const e=__t.q(${JSON.stringify(sel)}); const p=e.tagName==='SELECT'?HTMLSelectElement.prototype:HTMLInputElement.prototype; Object.getOwnPropertyDescriptor(p,'value').set.call(e,${JSON.stringify(val)}); e.dispatchEvent(new Event(e.tagName==='SELECT'?'change':'input',{bubbles:true}))})()`)
+  await setVal('.converter input', '2'); await setVal('.converter select[aria-label="From unit"]', 'cup'); await setVal('.converter select[aria-label="To unit"]', 'ml')
+  await ev(`__t.all('.converter button').find(b=>b.textContent==='Convert').click()`); await sleep(500)
+  const a = await ev(`__t.q('.converter-out').textContent`)
+  await setVal('.converter input', '100'); await setVal('.converter select[aria-label="From unit"]', 'g'); await setVal('.converter select[aria-label="To unit"]', 'cup')
+  await ev(`__t.all('.converter button').find(b=>b.textContent==='Convert').click()`); await sleep(500)
+  return [a, await ev(`__t.q('.converter-out').textContent`)]
+}, (v) => v[0] === '2 cup = 473.176 ml' && v[1].includes('density'))
+await check('"Ask Gordon" on a recipe opens Gordon with that recipe as context', async () => {
+  await viewport(1280, 720); await hash('#/recipe/seed%3Azucchini-rice'); await sleep(800)
+  await ev(`__t.all('.recipe-actions button').find(b=>b.textContent.includes('Ask Gordon')).click()`); await sleep(400)
+  await ev(`__t.all('.sheet .gordon-quick button').find(b=>b.textContent.startsWith('Convert')).click()`); await sleep(900)
+  const last = await ev(`window.__sent[window.__sent.length-1]`)
+  const r = [await ev(`!!__t.q('.sheet .gordon')`), last.recipe_id, await ev(`__t.all('.sheet .gordon-msg.assistant p').map(p=>p.textContent).pop()`)]
+  await ev(`__t.q('.sheet [aria-label=Close]').click()`); await sleep(200)
+  await ev(`__t.all('.timer-pill button').forEach(b=>b.click())`)
+  return r
+}, (v) => v[0] && v[1] === 'seed:zucchini-rice' && v[2] === '(Simulated) 2 cup = 473.176 ml.')
+
 log.push('', 'LAYOUT (page = .main overflow; inner = regions that scroll inside their panel):', ...Object.entries(layout).map(([k, v]) => `  ${k}: ${JSON.stringify(v)}`))
 log.push('', 'CONSOLE / EXCEPTIONS:', ...(problems.length ? problems : ['  none']))
 log.push('', `${failures === 0 ? 'ALL CHECKS PASSED' : failures + ' CHECK(S) FAILED'} · screenshots in ${OUT}`)

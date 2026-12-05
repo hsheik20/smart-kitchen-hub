@@ -398,3 +398,17 @@ export interface Guidance {
 
 // ------------------------------------------------------------ discovery filters (ADR-048)
 export type MealType = 'breakfast' | 'main' | 'dessert' | 'starter' | 'side'
+
+// ------------------------------------------------------------ Gordon (ADR-049)
+export interface ChatTurn { role: 'user' | 'assistant'; content: string }
+export interface AssistantTimer { seconds: number; label: string }
+export interface AssistantConversion { amount: string; from_unit: string; to_unit: string; result: string | null; error: string | null }
+export interface AssistantReply {
+  reply: string
+  mode: 'claude' | 'simulated'
+  model: string | null
+  timers: AssistantTimer[]
+  conversions: AssistantConversion[]
+  notice: string
+}
+export interface AssistantStatus { real_available: boolean; model: string | null; message: string }
