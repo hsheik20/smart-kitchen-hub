@@ -506,3 +506,10 @@ input[type="checkbox"], input[type="radio"] { width: 26px; height: 26px; flex: n
 .ranking-rules { margin: 0 0 12px; padding-left: 22px; font-size: .9rem; }
 .ranking-rules li { margin: 2px 0; }
 .recipe-card h2 .rank { color: var(--muted); font-weight: 600; margin-right: 2px; }
+
+/* ADR-045: original recipe as a QR code on the kiosk */
+.qr-open { margin-left: 10px; min-height: 44px; }
+.qr-sheet { display: flex; gap: 20px; align-items: flex-start; flex-wrap: wrap; }
+.qr-code { width: 240px; height: 240px; flex: none; border-radius: 6px; }
+.qr-details { flex: 1 1 260px; min-width: 0; }
+.qr-url { overflow-wrap: anywhere; font-size: .9rem; }

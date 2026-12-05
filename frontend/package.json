@@ -9,9 +9,11 @@
     "preview": "vite preview",
     "walkthrough": "node scripts/walkthrough.mjs",
     "check:normalization": "node scripts/check-normalization.mjs",
-    "check:storage": "node scripts/check-storage.mjs"
+    "check:storage": "node scripts/check-storage.mjs",
+    "check:qr": "node scripts/check-qr.mjs"
   },
   "dependencies": {
+    "qrcode-generator": "2.0.4",
     "react": "^18.3.1",
     "react-dom": "^18.3.1"
   },

@@ -37,9 +37,9 @@ The allowlist is `backend/app/providers/source_policy.json`. It is loaded and ch
 | onceuponachef.com, arla.se | Not shown (unknown) | No statement found |
 | minimalistbaker.com, ica.se, cuisine.journaldesfemmes.fr, cuisineaz.com, marmiton.org | Not shown (unknown) | Terms couldn't be read (blocked or refused) |
 
-**How we meet the Directo al Paladar conditions:**
+**How we meet the Directo al Paladar conditions** (kiosk attribution through a QR code, ADR-045):
 - the hub shows no advertising and sells nothing;
-- every recipe shows its creator, publisher and licence, plus a followable link to the original page. On the kiosk the link opens in a separate window that the user closes to return.
+- every recipe shows its creator, publisher and licence, plus a direct link to the original page: a real link in a browser, and on the kiosk a QR code of the exact address, opened on the user's phone (ADR-045).
 
 **Not compatible with these conditions:** showing these recipes on any page with ads or sales, such as a future commercial deployment.
 

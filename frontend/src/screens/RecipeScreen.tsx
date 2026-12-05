@@ -1,5 +1,7 @@
 // Full recipe view: structured data from GET /api/recipes/{id}/full plus kitchen checks.
+import { useState } from 'react'
 import { isKiosk } from '../kiosk'
+import { SourceQrSheet } from '../components/SourceQrSheet'
 import { Icon } from '../components/Icon'
 import { Badge, Banner, ErrorState, Loading, SampleBadge } from '../components/ui'
 import { minutesLabel } from '../format'
@@ -11,6 +13,7 @@ import { CheckBadge, checksFor, isScaled, shownAmount } from './recipeParts'
 
 export function RecipeScreen({ id }: { id: string }) {
   const { prefs, notify } = useStore()
+  const [qrUrl, setQrUrl] = useState<string | null>(null)   // kiosk: source shown as a QR code (ADR-045)
   const addToGrocery = useAddToGrocery()
   const recipe = useRecipe(id)
   const matches = useMatches({ applyTimeFilter: false })
@@ -106,7 +109,7 @@ export function RecipeScreen({ id }: { id: string }) {
             </ol>
           ) : (
             <Banner tone="info" title="Directions not shown in the app">
-              The source doesn't permit displaying its instructions here.{(r.source.original_url ?? r.source.url) && <> Original recipe: <SourceLink url={(r.source.original_url ?? r.source.url)!} />.</>}
+              The source doesn't permit displaying its instructions here.{(r.source.original_url ?? r.source.url) && <> Original recipe: <SourceLink url={(r.source.original_url ?? r.source.url)!} onQr={setQrUrl} />.</>}
             </Banner>
           )}
 
@@ -128,13 +131,14 @@ export function RecipeScreen({ id }: { id: string }) {
               {r.source.creator && <><dt>Creator</dt><dd>{r.source.creator}</dd></>}
               {r.source.publisher && <><dt>Publisher</dt><dd>{r.source.publisher}</dd></>}
               <dt>Provider</dt><dd>{r.source.name}{r.source.url && !r.source.is_sample_data && <> · <SourceLink url={r.source.url} /></>}</dd>
-              {r.source.original_url && <><dt>Original</dt><dd><SourceLink url={r.source.original_url} /></dd></>}
+              {r.source.original_url && <><dt>Original</dt><dd><SourceLink url={r.source.original_url} onQr={setQrUrl} /></dd></>}
               {r.source.license && <><dt>Licence</dt><dd>{r.source.license_url ? <SourceLink url={r.source.license_url} label={r.source.license} /> : r.source.license}</dd></>}
             </dl>
             {r.source.license_note && <p className="muted">{r.source.license_note}</p>}
           </div>
         </section>
       </div>
+      {qrUrl && <SourceQrSheet url={qrUrl} source={r.source} onClose={() => setQrUrl(null)} />}
     </div>
   )
 }
@@ -143,14 +147,26 @@ const LANGUAGES: Record<string, string> = { es: 'Spanish', en: 'English', fr: 'F
 const languageName = (code: string) => LANGUAGES[code] ?? code
 
 /** External link. On the kiosk it is shown as text: the app window has no address bar or back
- *  button, so opening another site there would strand the user (M4.3). Kept unchanged until the
- *  split-screen experiment (ADR-043) has been tested; in a normal browser it is a real link. */
-function SourceLink({ url, label }: { url: string; label?: string }) {
+ *  button, so opening another site there would strand the user (M4.3). The original recipe also gets
+ *  a "Scan to open on your phone" button that shows its exact address as a QR code (ADR-045). In a
+ *  normal browser it is a real link. */
+function SourceLink({ url, label, onQr }: { url: string; label?: string; onQr?: (url: string) => void }) {
   let text = label ?? url
   try {
     const u = new URL(url)
     if (!label) text = (u.hostname.replace(/^www\./, '') + (u.pathname === '/' ? '' : u.pathname)).slice(0, 60)
   } catch { /* keep the raw text */ }
-  if (isKiosk()) return <span className="link-text" title={url}>{text}{label ? ` (${url})` : ''}</span>
+  if (isKiosk()) {
+    return (
+      <span className="link-text" title={url}>
+        {text}{label ? ` (${url})` : ''}
+        {onQr && (
+          <button type="button" className="btn btn-secondary btn-sm qr-open" onClick={() => onQr(url)}>
+            Scan to open on your phone
+          </button>
+        )}
+      </span>
+    )
+  }
   return <a href={url} target="_blank" rel="noreferrer noopener">{text}</a>
 }

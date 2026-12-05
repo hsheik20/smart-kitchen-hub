@@ -367,3 +367,27 @@ Status: implemented and owner-approved (Dec 3); not yet on the Pi.
 **Trade-off:** a recipe you can cook now that uses only one kitchen ingredient ranks above a bigger dish that is missing something. Among ready recipes, bigger dishes come first. Tiny Plates' own top 12 already prefers bigger dishes, and roundup pages are excluded.
 
 **Rationale:** these choices meet the SKH-29 acceptance criteria without a second ranking path. The order stays a single deterministic function that already has tests.
+
+## ADR-045 — Kiosk source links as a QR code (Dec 3, 2026)
+Status: implemented and owner-approved (Dec 4); not yet on the Pi (phone scan pending).
+
+**Context:**
+- Directo al Paladar's licence (CC BY-NC 3.0 ES) asks for a direct link to the individual recipe page.
+- On the kiosk, links are plain text: the app window has no address bar or back button (M4.3).
+- The split-screen experiment (ADR-043) is scheduled for later.
+
+**Decision:**
+- **On the kiosk,** the original-recipe link gets a "Scan to open on your phone" button. It opens a sheet with:
+  - a QR code of the **exact** original address (`qrPayload`: http(s) only, no credentials, nothing added or shortened; non-ASCII percent-encoded);
+  - the address as text;
+  - creator, publisher, provider and licence, with the licence address.
+- **The kiosk never navigates away.** "Back to the recipe", ×, Escape and tapping outside all close the sheet.
+- **The same applies** to the "Directions not shown" banner (TheMealDB meals from blocked publishers).
+- **In a normal browser,** links stay ordinary links and no QR button is shown.
+- **Library:** `qrcode-generator` 2.0.4, pinned (MIT, no dependencies; about 10 KB compressed in the bundle). The code is drawn from its module grid as a React `<path>`, never injected as HTML.
+- **Tests:** `npm run check:qr` (6 checks: exact payload, refused links, valid QR layout with three finder patterns, determinism, path integrity). A scripted kiosk check against the fixture server confirmed the payload equals `original_url`, the attribution is complete and all three ways of closing work.
+- **Pending:** an end-to-end phone scan on the Pi.
+
+**Alternatives deferred:**
+- a separate browser window (the split-screen experiment);
+- embedding the page (framing policy unverified).
