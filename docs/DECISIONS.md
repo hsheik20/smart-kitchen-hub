@@ -391,3 +391,22 @@ Status: implemented and owner-approved (Dec 4); not yet on the Pi (phone scan pe
 **Alternatives deferred:**
 - a separate browser window (the split-screen experiment);
 - embedding the page (framing policy unverified).
+
+## ADR-046 — Tiny Plates disabled for the showcase (Dec 4, 2026)
+Status: accepted (owner).
+
+**Decision:**
+- Tiny Plates is no longer an active source on the Pi or in the showcase configuration. The only permitted publisher (Directo al Paladar) is Spanish-language, and the owner doesn't want to spend more time on translation or licensing before the showcase.
+- **The change is reversible.** In the Pi's override file, `SKH_RECIPE_SOURCES` went back to `themealdb`, and the key-file line was commented out so the service no longer loads an unused secret. The previous file is kept as `recipe-sources.conf.bak-20261204-tinyplates-on`. To re-enable: add `,tinyplates` and uncomment the line.
+- **Kept:** the integration, tests, source policy, documentation and the private key file (mode 600).
+- **Repository default unchanged:** no online sources unless configured.
+- **Unaffected:** the kiosk QR links (ADR-045) still serve TheMealDB's original links, and the ranking changes from M4.3b/M4.4 still apply to all sources.
+
+**Verified on the Pi after the change:**
+- sources: sample recipes and TheMealDB OK, no Tiny Plates results;
+- match with the owner's kitchen: 12 recipes in 0.76 s;
+- guided cooking: a sample recipe has 4 steps and a TheMealDB recipe 12;
+- cooking deduction preview works;
+- camera capture with simulated recognition works, and Real AI is still available.
+
+**Follow-up:** English-language providers and a local recipe library, after the showcase (roadmap, SKH-37).

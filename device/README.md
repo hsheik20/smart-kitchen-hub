@@ -136,7 +136,10 @@ printf '[Service]\nEnvironment=SKH_RECIPE_SOURCES=themealdb\n' > ~/.config/syste
 systemctl --user daemon-reload && systemctl --user restart skh-backend
 curl -s http://127.0.0.1:8000/api/providers      # TheMealDB should report "ok"
 ```
+**Tiny Plates (M4.3b, ADR-042), Dec 4 — disabled again the same day (ADR-046); the steps below are how to re-enable it:** the same file now also sets `themealdb,tinyplates` and `EnvironmentFile=-%h/.config/smart-kitchen-hub/tinyplates.env`. The key file is private (mode 600) and holds one line, `TINYPLATES_API_KEY=…`. Without it, Tiny Plates reports "off" and everything else works. The previous file is kept as `recipe-sources.conf.bak-20261204`.
+
 To turn it off again, delete `recipe-sources.conf`, then run `daemon-reload` and restart the service. It needs internet. Without internet, the Recipes screen shows "TheMealDB: unavailable right now" and the four sample recipes are still listed. TheMealDB recipes opened before going offline stay readable from the in-memory cache until the service restarts.
 
 Backup taken before this deployment: `~/skh-backups/2026-12-03-pre-m43` (storage v3, restore steps in its `RESTORE.txt`). The M4.1a backup is kept.
 
+Backup taken before the Dec 4 deployment (Tiny Plates, Top 5, QR links): `~/skh-backups/2026-12-04-pre-m43b` (storage v3, restore steps in its `RESTORE.txt`). Earlier backups are kept.
