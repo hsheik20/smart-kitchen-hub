@@ -1,5 +1,6 @@
 import asyncio
 import base64
+import contextlib
 from typing import Literal, Optional
 
 from fastapi import Depends, FastAPI, HTTPException, Query, Request
@@ -20,6 +21,8 @@ from .discovery import DiscoveryFilters
 from .assistant import (AssistantError, AssistantReply, AssistantRequest, AssistantStatus, Conversion, Gordon,
                         RateLimiter, assistant_status, convert_tool, gordon_from_env, simulated_reply)
 from .transfer import TransferInputError, plan_transfer
+from .phone_scan import (PhoneScanError, PhoneScanPoll, PhoneScanService, PhoneScanSessionOut, PhoneScanSettings,
+                         PhoneScanStart, PhoneScanStatus)
 from .sidewindow import SideWindow, SideWindowError, SideWindowRequest, SideWindowStatus, original_address, side_window_from_env
 from .scans import MAX_IMAGE_BYTES, ScanInputError, VisionError, VisionProvider, default_provider, run_scan
 from .camera import CameraAdapter, CameraError, camera_from_env
@@ -50,7 +53,14 @@ from .models import (
 from .stock import stock_statuses
 from .units import UNITS
 
-app = FastAPI(title="Smart Kitchen Hub API", version="0.2.0")
+@contextlib.asynccontextmanager
+async def _lifespan(_app):
+    """Runs the phone-scan listener (ADR-052) beside the API while the app is up; nothing when it's off."""
+    async with get_phone_scan().running():
+        yield
+
+
+app = FastAPI(title="Smart Kitchen Hub API", version="0.2.0", lifespan=_lifespan)
 
 # Every endpoint reads recipes through this registry (M4.1a, ADR-040). Seed works offline;
 # online sources (TheMealDB, M4.3, ADR-041) are turned on with SKH_RECIPE_SOURCES and may fail
@@ -459,6 +469,54 @@ def side_window_close(request: Request, side: SideWindow = Depends(get_side_wind
     """Close the website window. Never touches the kiosk window."""
     _from_this_app(request)
     return side.close()
+
+
+# ------------------------------------------------- scan with phone (ADR-052)
+# The kiosk side lives here, on the local-only API. The phone side is a separate small app on its own
+# port (app/phone_scan.py) that can reach none of these routes.
+_PHONE = PhoneScanService(PhoneScanSettings.from_env(), provider_for=lambda r: choose_provider(r, get_real_vision()))
+
+
+def get_phone_scan() -> PhoneScanService:
+    """Dependency so tests can swap in a phone-scan service with its own settings."""
+    return _PHONE
+
+
+def _phone_error(exc: PhoneScanError) -> HTTPException:
+    return HTTPException(status_code=exc.status, detail=exc.message)
+
+
+@app.get("/api/phone-scan", response_model=PhoneScanStatus)
+def phone_scan_status(phone: PhoneScanService = Depends(get_phone_scan)):
+    """Whether this device can pair with a phone right now."""
+    return phone.status()
+
+
+@app.post("/api/phone-scan/sessions", response_model=PhoneScanSessionOut)
+def phone_scan_start(body: PhoneScanStart, request: Request, phone: PhoneScanService = Depends(get_phone_scan)):
+    """A new single-use pairing code for one photo (replaces any earlier one). The URL is for the QR code only."""
+    _from_this_app(request)
+    try:
+        return phone.start(body.recognition)
+    except PhoneScanError as exc:
+        raise _phone_error(exc) from None
+
+
+@app.get("/api/phone-scan/sessions/{session_id}", response_model=PhoneScanPoll)
+def phone_scan_poll(session_id: str, phone: PhoneScanService = Depends(get_phone_scan)):
+    """Progress of the phone scan; the result is handed over once and then dropped from memory."""
+    try:
+        return phone.store.poll(session_id)
+    except PhoneScanError as exc:
+        raise _phone_error(exc) from None
+
+
+@app.post("/api/phone-scan/sessions/{session_id}/cancel", response_model=PhoneScanStatus)
+def phone_scan_cancel(session_id: str, request: Request, phone: PhoneScanService = Depends(get_phone_scan)):
+    """Cancel on the Hub: the code stops working at once."""
+    _from_this_app(request)
+    phone.store.cancel(session_id)
+    return phone.status()
 
 
 # ------------------------------------------------- built frontend (Pi kiosk, ADR-031)

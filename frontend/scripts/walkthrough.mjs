@@ -7,6 +7,8 @@
 //         node scripts/walkthrough.mjs --out ./some/dir
 // Env:    CHROME_PATH=/path/to/chrome    BASE_URL=http://127.0.0.1:5173/
 // Exit code is 1 if any check fails. Clears this app's localStorage in a throwaway browser profile only.
+// Section 12 (Scan with phone) runs only when the backend was started with SKH_PHONE_SCAN=on SKH_PHONE_SCAN_HOST=127.0.0.1;
+// otherwise it is reported as SKIP.
 import { spawn } from 'node:child_process'
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -597,6 +599,76 @@ await check('no "Cook from the original" button when the device has split-screen
   await viewport(1280, 720); await load('#/recipe/seed%3Azucchini-rice'); await sleep(600)
   return [kioskOff, await ev(`__t.all('.recipe-actions button').some(b=>b.textContent.includes('Cook from the original'))`)]
 }, (v) => v[0] === false && v[1] === false)
+
+// ---------------------------------------------------------------- 12. scan with phone (ADR-052)
+// A second, phone-sized tab opens the code from the kiosk's QR and uploads a photo through the real phone listener.
+const phoneOn = await ev(`fetch('/api/phone-scan').then(r=>r.json()).then(j=>j.enabled).catch(()=>false)`)
+if (!phoneOn) {
+  log.push('SKIP 12. scan with phone: backend not started with SKH_PHONE_SCAN=on SKH_PHONE_SCAN_HOST=127.0.0.1')
+} else {
+  const tab = await (await fetch(`http://127.0.0.1:${PORT}/json/new?about:blank`, { method: 'PUT' })).json()
+  const pws = new WebSocket(tab.webSocketDebuggerUrl)
+  await new Promise((r) => pws.addEventListener('open', r))
+  let pseq = 0; const ppend = new Map()
+  pws.addEventListener('message', (e) => { const m = JSON.parse(e.data); if (m.id && ppend.has(m.id)) { ppend.get(m.id)(m); ppend.delete(m.id) } })
+  const psend = (method, params = {}) => new Promise((res, rej) => { const n = ++pseq; ppend.set(n, (m) => (m.error ? rej(new Error(m.error.message)) : res(m.result))); pws.send(JSON.stringify({ id: n, method, params })) })
+  const pev = async (expr) => { const r = await psend('Runtime.evaluate', { expression: expr, awaitPromise: true, returnByValue: true }); if (r.exceptionDetails) throw new Error(r.exceptionDetails.text); return r.result.value }
+  const pgo = async (url) => { await psend('Page.navigate', { url }); await sleep(900) }
+  await psend('Page.enable'); await psend('Runtime.enable')
+  await psend('Emulation.setDeviceMetricsOverride', { width: 390, height: 844, deviceScaleFactor: 2, mobile: true })
+  const qrUrl = async () => ev(`__t.q('.phone-scan svg.qr-code').getAttribute('data-payload')`)
+
+  await viewport(1024, 564); await load('?mode=kiosk#/scan')
+  await ev(`__t.click('From a photo','.segmented button')`); await sleep(700)
+  const before = await ev(`__t.state().inventory.length`)
+  await check('kiosk: "Scan with phone" sits beside Choose photo; the sheet shows a single-use code, steps, countdown and Cancel', async () => {
+    const buttons = await ev(`__t.all('.scan-photo .photo-side button, .scan-photo .photo-side label.btn').map(b=>b.textContent.trim())`)
+    await ev(`__t.click('Scan with phone', '.scan-photo button')`); await sleep(900)
+    return [buttons.join('|'), await qrUrl(), await ev(`__t.q('.phone-status').textContent.trim()`),
+      await ev(`__t.q('.phone-scan').textContent.includes('Code works once')`), await ev(`!!__t.byText('Cancel', '.sheet-foot button')`),
+      await ev(`__t.q('.phone-note').textContent.includes('not encrypted')`)]
+  }, (v) => v[0].includes('Choose photo') && v[0].includes('Scan with phone') && /^http:\/\/127\.0\.0\.1:8001\/p\/[\w-]{32,}$/.test(v[1])
+    && v[2] === 'Waiting for your phone…' && v[3] && v[4] && v[5])
+  await shot('33-phone-scan-sheet')
+  let code = await qrUrl()
+  await check('phone page: large touch buttons; a photo is prepared, sent and recognised; the phone says to check the Hub', async () => {
+    await pgo(code)
+    const sizes = await pev(`[...document.querySelectorAll('.btn')].filter(b=>!b.hidden).map(b=>Math.round(b.getBoundingClientRect().height))`)
+    const { root } = await psend('DOM.getDocument')
+    const { nodeId } = await psend('DOM.querySelector', { nodeId: root.nodeId, selector: '#lib' })
+    await psend('DOM.setFileInputFiles', { nodeId, files: [GOOD] }); await sleep(900)
+    const ready = await pev(`[!document.getElementById('preview').hidden, !document.getElementById('send').hidden, document.getElementById('msg').textContent]`)
+    await pev(`document.getElementById('send').click()`); await sleep(1500)
+    return [sizes.join(), ...ready, await pev(`document.getElementById('msg').textContent`), await pev(`document.documentElement.scrollWidth <= innerWidth`)]
+  }, (v) => v[0].split(',').every((h) => +h >= 48) && v[1] && v[2] && v[3].includes('Send it') && v[4].startsWith('Done.') && v[4].includes('Check them on the Hub') && v[5])
+  await psend('Page.captureScreenshot', { format: 'png' }).then(({ data }) => writeFileSync(join(OUT, '34-phone-page-done.png'), Buffer.from(data, 'base64')))
+  await check('kiosk: the sheet closes and the phone photo lands in the existing confirmation list; nothing added to My Kitchen yet', async () => {
+    await sleep(1800)
+    return [await ev(`document.querySelectorAll('.sheet').length`), await ev(`__t.q('.sim-results').textContent.includes('Photo from your phone.')`),
+      await ev(`__t.all('.chip-list li').length`), await ev(`__t.q('.photo-frame img').getAttribute('src').startsWith('data:image/jpeg')`),
+      await ev(`__t.state().inventory.length`)]
+  }, (v) => v[0] === 0 && v[1] === true && v[2] > 0 && v[3] === true && v[4] === before)
+  await shot('35-phone-scan-confirm')
+  await check('the used code no longer works on the phone; a wrong code is refused', async () => {
+    await pgo(code)
+    const used = await pev(`document.getElementById('msg').textContent`)
+    await pgo('http://127.0.0.1:8001/p/not-a-real-code-but-long-enough-xxxxxxxx')
+    return [used, await pev(`document.getElementById('msg').textContent`), await pev(`!!document.getElementById('cam')`)]
+  }, (v) => v[0].includes('already been used') && v[1].includes("isn't valid") && v[2] === false)
+  await check('Cancel on the Hub closes the sheet and stops the code at once', async () => {
+    await ev(`__t.click('Scan with phone', '.scan-photo button')`); await sleep(900)
+    code = await qrUrl()
+    await ev(`__t.click('Cancel', '.sheet-foot button')`); await sleep(500)
+    await pgo(code)
+    return [await ev(`document.querySelectorAll('.sheet').length`), await pev(`document.getElementById('msg').textContent`)]
+  }, (v) => v[0] === 0 && v[1].includes('cancelled'))
+  await check('confirming adds the phone suggestions to My Kitchen only after Save', async () => {
+    await ev(`__t.click('Next: verify amounts')`); await sleep(400)
+    await ev(`__t.click('Save','.action-bar button')`); await sleep(700)
+    return [before, await ev(`__t.state().inventory.length`)]
+  }, (v) => v[1] > v[0])
+  pws.close(); await fetch(`http://127.0.0.1:${PORT}/json/close/${tab.id}`)
+}
 
 log.push('', 'LAYOUT (page = .main overflow; inner = regions that scroll inside their panel):', ...Object.entries(layout).map(([k, v]) => `  ${k}: ${JSON.stringify(v)}`))
 log.push('', 'CONSOLE / EXCEPTIONS:', ...(problems.length ? problems : ['  none']))

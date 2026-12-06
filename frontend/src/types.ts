@@ -270,7 +270,7 @@ export interface RecognitionStatus {
 
 export interface ScanResult {
   scan_id: string
-  source: 'upload' | 'camera'
+  source: 'upload' | 'camera' | 'phone'
   provider: string
   /** True while recognition is the mock: suggestions do not come from the photo. */
   simulated: boolean
@@ -413,4 +413,9 @@ export interface AssistantReply {
 }
 export interface AssistantStatus { real_available: boolean; model: string | null; message: string }
 /** Split-screen cooking (ADR-050): the recipe's original page in a window on the right half. */
+/** Scan with phone (ADR-052). The url holds a single-use code and is shown only as a QR code. */
+export interface PhoneScanStatus { enabled: boolean; message: string }
+export interface PhoneScanSession { session_id: string; url: string; expires_in: number }
+export type PhoneScanState = 'waiting' | 'receiving' | 'recognising' | 'done' | 'failed' | 'expired' | 'cancelled' | 'collected'
+export interface PhoneScanPoll { state: PhoneScanState; message: string; expires_in: number; result: ScanResult | null }
 export interface SideWindowStatus { enabled: boolean; open: boolean; recipe_id: string | null; url: string | null; message: string }

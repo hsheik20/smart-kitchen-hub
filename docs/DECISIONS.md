@@ -574,3 +574,64 @@ Status: fixed on the Mac; deployment to the Pi follows. This builds on ADR-049 a
 - The refusal wording and the prompt rules.
 
 The real check is on the Pi after deployment: the conversion and the 100 g flour question.
+
+
+## ADR-052 — Scan with phone: a narrowly scoped, paired upload listener beside the local-only API (Dec 6, 2026)
+Status: implemented on the Mac (owner-approved design, Dec 6). Not on the Pi: it will be tested there on home Wi-Fi first, then on the showcase hotspot. It is a product feature, not only a stand-in for the Pi camera, which stopped responding on Dec 5 (hardware fault on its control bus; see the week 4 journal).
+
+**Flow:**
+1. On the Hub: Scan → From a photo → **Scan with phone**. A sheet shows a QR code with a single-use code, three steps, a countdown and **Cancel**.
+2. The phone opens a small page from the Pi, with **Take photo** (camera) or **Choose from photos**.
+3. The phone shrinks the photo to a JPEG of at most 1568 px, which also drops location data, and uploads it with a progress bar.
+4. The Pi runs it through the same `run_scan` as every other photo: file checks, then simulated or real AI recognition, following the Scan screen's switch.
+5. The Hub's sheet closes and the suggestions appear in the **existing confirmation list**, marked "Photo from your phone". Nothing reaches My Kitchen until the user saves there, as with Take photo and Choose photo, which are unchanged.
+
+**Decisions:**
+- **The main API stays on 127.0.0.1:8000.**
+  - A second listener (`app/phone_scan.py`, port 8001, `SKH_PHONE_SCAN_PORT`) runs in the same process, started by the app's lifespan only when `SKH_PHONE_SCAN=on`.
+  - It serves exactly `GET /p/<code>` (the page) and `POST /p/<code>/photo`.
+  - Everything else is 404, including all `/api/...` routes and the docs pages (tested in-process and on a real socket). Pantry data, Gordon, recipes and the side window are unreachable through it.
+- **The listener never takes the main app down.**
+  - The app binds the port itself, so a busy port just turns the feature off.
+  - The second server doesn't install signal handlers, and its errors are contained.
+- **Pairing codes** come from the local-only API (`POST /api/phone-scan/sessions`). Only the Hub's own pages may ask: the same Origin check as ADR-050.
+  - 192-bit random, kept only as a hash.
+  - Expire after 10 minutes. Only one active at a time; a new code or Cancel ends the old one at once.
+  - The kiosk follows progress by a separate session id, so the code appears only inside the QR.
+- **Single use without wasting a code.**
+  - A code is reserved while an upload is in progress; a second upload gets 409.
+  - It is released if the upload is interrupted or the photo is rejected (too large, wrong type, incomplete), so the phone can retry with a better photo.
+  - It is used up only once a valid photo has arrived. A recognition failure is then reported on both devices, and the Hub offers a new code.
+- **Results** are handed to the kiosk once (`GET /api/phone-scan/sessions/<id>`) and then dropped from memory, including the preview.
+- **Uploads:**
+  - at most 10 MB, checked from the declared size and while streaming;
+  - JPEG, PNG or WebP judged by content, not name or declared type;
+  - form uploads refused;
+  - held in memory only, never written to disk.
+- **Trusted networks only.** Requests from addresses that aren't private or link-local get 403. Wrong-code guesses are limited per device (20 per 10 minutes).
+- **Nothing private in logs.** The listener's access log is off, because its paths contain the code. Codes, photos and ingredient names are never logged (tested). Errors are logged by type only.
+- **The phone page is locked down:**
+  - no external files; a per-response nonce for its one style and one script;
+  - `default-src 'none'`, `connect-src 'self'`, `frame-ancestors 'none'`;
+  - `no-store`, `no-referrer`, `nosniff`, `DENY`, and no server header;
+  - touch targets of at least 48 px.
+- **Plain HTTP (owner-accepted for the educational showcase).** The phone's own camera app is opened through a file input, which needs no HTTPS. Over plain HTTP, other devices on the same network could see a photo in transit. The kiosk sheet says so, and the feature is meant only for a trusted home network or a personal hotspot. HTTPS with a locally trusted certificate is post-showcase work.
+- **The QR address** is the Pi's private IPv4 address, found per code, so a change of network is picked up. `SKH_PHONE_SCAN_HOST` can override it with a private address. The `.local` name isn't used, because many Android phones can't resolve it.
+- **Off by default.** With `SKH_PHONE_SCAN` unset there's no listener and no open port, the button is hidden, and everything else is unchanged (walkthrough run both ways).
+
+**Tests:**
+- **54 backend tests:**
+  - codes: random, hashed, replaced, expiry, cancel;
+  - the full path, and the handover happening once;
+  - every rejected-photo case keeping the code; streaming cut-off; an interrupted upload releasing the code; two uploads at once; cancel during an upload;
+  - recognition failure; real AI required before a code is made;
+  - 17 forbidden routes; guess limits; untrusted networks; page lockdown; no private data in logs;
+  - the kiosk API on, off and with the Origin check;
+  - settings;
+  - a real listener on a socket exposing only phone routes and stopping cleanly, plus off-by-default and a busy port.
+- **6 walkthrough checks,** with a second phone-sized browser tab driving the real listener: the sheet; the phone page buttons, preparing, sending and "Done"; the result in the confirmation list with My Kitchen unchanged; a used code; a wrong code; Cancel; and Save adding the items only then.
+
+**Pending:**
+- Pi deployment and a real phone with real AI on home Wi-Fi.
+- The showcase hotspot: not assumed to work until tested.
+- Several photos per code (owner: after the showcase).

@@ -588,3 +588,11 @@ input[type="checkbox"], input[type="radio"] { width: 26px; height: 26px; flex: n
 .split-app .toast { position: absolute; bottom: 12px; max-width: calc(100% - 24px); }
 .original-screen > *, .gordon.compact > :not(.gordon-log) { flex-shrink: 0; }
 .original-screen > .gordon.compact { flex-shrink: 1; }
+
+/* ---------- Scan with phone (ADR-052) ---------- */
+.phone-scan .qr-code.is-dim { opacity: .35; }
+.qr-placeholder { display: grid; place-items: center; background: var(--surface); border: 1px dashed var(--line-strong); color: var(--muted); }
+.phone-steps { margin: 0 0 10px; padding-left: 1.3em; display: grid; gap: 6px; font-size: 1.02rem; }
+.phone-status { font-weight: 700; font-size: 1.05rem; display: flex; align-items: center; gap: 6px; margin: 0 0 6px; color: var(--olive-2); }
+.phone-status.is-ended { color: var(--warn-ink, #8a3b12); }
+.phone-note { font-size: .8rem; }

@@ -28,7 +28,7 @@ from .models import ScanCandidate, ScanImageInfo, ScanResult
 MAX_IMAGE_BYTES = 10 * 1024 * 1024   # 10 MB: phone photos and full-resolution Pi captures fit
 SUPPORTED_TYPES = ("image/jpeg", "image/png", "image/webp")
 
-ScanSource = Literal["upload", "camera"]
+ScanSource = Literal["upload", "camera", "phone"]
 
 
 class ScanInputError(ValueError):

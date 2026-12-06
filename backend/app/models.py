@@ -510,7 +510,7 @@ class ScanResult(BaseModel):
     """Not stored. The image itself is not returned or kept."""
 
     scan_id: str
-    source: Literal["upload", "camera"]
+    source: Literal["upload", "camera", "phone"]
     provider: str
     simulated: bool                  # True for MockVision: suggestions do not come from the image
     model: Optional[str] = None      # real providers: the model that answered

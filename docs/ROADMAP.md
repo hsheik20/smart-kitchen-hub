@@ -39,6 +39,7 @@ Reassess actual Week 3 progress before starting; real AI recognition is complete
 | M4.5b | Meal-type and cuisine filters (SKH-38) | M4.3, M4.4 | 5 | Owner-approved Dec 4; browse with an empty kitchen; lightweight TheMealDB requests; combined filters, ranking and offline tested. **Status Dec 4: done on the Mac; approved; not on the Pi** (ADR-048) |
 | M4.5c | Gordon, minimal cooking assistant (SKH-39) | M4.5 | 7–8 | Owner: required before the showcase. **Status Dec 5: committed (`d24ecc8`); deployed to the Pi Dec 4 and checked in simulated mode; live AI test pending the owner's `SKH_ASSISTANT=on`** (ADR-049) |
 | M4.5d | Split-screen "Cook from the original" (SKH-36) | M4.5c, labwc experiment | 8 | Owner: required before the showcase. **Status Dec 5: implemented on the Mac (ADR-050); not on the Pi; owner touch check of the temporary always-on-top rule pending** |
+| M4.5e | Scan with phone (SKH-40) | M4.1 | 8 | Owner: active priority before the showcase (the Pi camera hardware failed Dec 5). **Status Dec 6: implemented on the Mac (ADR-052); not on the Pi; home Wi-Fi then hotspot test pending** |
 | M4.6 | Offline rehearsal on the Pi + docs | All | 1 | Full journey works with Wi-Fi off |
 | — | Contingency | | 1 | |
 | — | Second-provider research (SKH-31) | — | 0 (unscheduled) | Only if M4.1–M4.6 finish under budget, and never from the contingency hour: Edamam (first) and Spoonacular rows in the provider research matrix; no code. Otherwise recorded as future work |

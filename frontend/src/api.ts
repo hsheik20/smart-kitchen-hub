@@ -1,5 +1,5 @@
 // Thin client for the FastAPI backend. All quantity/matching logic stays server-side.
-import type { AssistantConversion, AssistantReply, AssistantStatus, ChatTurn, Guidance, SideWindowStatus, SkillLevel, SourceStatus,
+import type { AssistantConversion, AssistantReply, AssistantStatus, ChatTurn, Guidance, PhoneScanPoll, PhoneScanSession, PhoneScanStatus, SideWindowStatus, SkillLevel, SourceStatus,
   DeductionApplyResponse, DeductionBatch, DeductionProposal, GroceryTransferResponse, Ingredient, InventoryItem, InventoryRecord,
   CameraStatus, MatchRequest, Recognition, RecognitionStatus, MatchResponse, Quantity, QuantityCombineResult, Recipe, ScanResult, StockStatus, UnitInfo,
 } from './types'
@@ -98,6 +98,11 @@ export const api = {
   sideWindow: () => request<SideWindowStatus>('/api/side-window'),
   sideWindowOpen: (recipe_id: string) => request<SideWindowStatus>('/api/side-window/open', post({ recipe_id })),
   sideWindowClose: () => request<SideWindowStatus>('/api/side-window/close', { method: 'POST' }),
+  /** Scan with phone (ADR-052): pairing codes come from the local-only API; the phone talks to its own listener. */
+  phoneScanStatus: () => request<PhoneScanStatus>('/api/phone-scan'),
+  phoneScanStart: (recognition: Recognition) => request<PhoneScanSession>('/api/phone-scan/sessions', post({ recognition })),
+  phoneScanPoll: (id: string) => request<PhoneScanPoll>(`/api/phone-scan/sessions/${encodeURIComponent(id)}`),
+  phoneScanCancel: (id: string) => request<PhoneScanStatus>(`/api/phone-scan/sessions/${encodeURIComponent(id)}/cancel`, { method: 'POST' }),
 }
 
 /** Quantities sent to the API must not carry unknown keys or empty display text. */

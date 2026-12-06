@@ -12,6 +12,7 @@ import { cleanText, formatAmount, lookupIngredient } from '../format'
 import { href } from '../router'
 import { useStore } from '../state'
 import { canonicalKey } from '../inventoryConflicts'
+import { PhoneScanSheet } from '../components/PhoneScanSheet'
 import type { CameraStatus, Ingredient, Recognition, RecognitionStatus, ScanCandidate, ScanResult } from '../types'
 
 interface Pick {
@@ -82,6 +83,8 @@ export function ScanScreen() {
   const [recognition, setRecognition] = useState<Recognition>('mock')   // simulated unless the user switches
   const [aiStatus, setAiStatus] = useState<RecognitionStatus | null>(null)
   const [savedFrom, setSavedFrom] = useState<{ demo: boolean; ai: boolean }>({ demo: false, ai: false })
+  const [phoneReady, setPhoneReady] = useState(false)          // Scan with phone (ADR-052), off unless the device has it on
+  const [phoneOpen, setPhoneOpen] = useState(false)
   const photoUrl = useRef<string | null>(null)
   const real = recognition === 'claude'
 
@@ -106,7 +109,16 @@ export function ScanScreen() {
     checkCamera()
     api.recognitionStatus().then((st) => { setAiStatus(st); if (!st.available) setRecognition('mock') })
       .catch(() => { setAiStatus(null); setRecognition('mock') })
+    api.phoneScanStatus().then((st) => setPhoneReady(st.enabled)).catch(() => setPhoneReady(false))
   }, [mode, stage])
+
+  // A photo from the phone joins the same confirmation list as Take photo and Choose photo.
+  const phoneResult = (result: ScanResult) => {
+    setPhoneOpen(false)
+    setPhotoError(null)
+    setPreview(result.preview_data_url ? { url: result.preview_data_url, name: 'Photo from your phone', size: result.image.size_bytes } : null)
+    applySuggestions(result)
+  }
 
   // On the 1024×600 kiosk the AI results land below the fold: bring them into view once they arrive.
   useEffect(() => {
@@ -302,6 +314,11 @@ export function ScanScreen() {
                   <input type="file" accept={PHOTO_TYPES.join(',')} onChange={choosePhoto} disabled={photoBusy} />
                   <Icon name="plus" size={20} /> {photo ? 'Choose a different photo' : 'Choose photo'}
                 </label>
+                {phoneReady && (
+                  <button type="button" className="btn btn-secondary" onClick={() => { setPhotoError(null); setPhoneOpen(true) }} disabled={photoBusy}>
+                    <Icon name="scan" size={20} /> Scan with phone
+                  </button>
+                )}
                 {camera && !camera.available && (
                   <small className="muted camera-note">
                     <Icon name="info" size={16} /> {camera.message}
@@ -315,6 +332,7 @@ export function ScanScreen() {
                 {scan && scan.simulated && (
                   <div className="sim-results" role="status">
                     {scan.source === 'camera' && <span>Photo taken with the camera.</span>}
+                    {scan.source === 'phone' && <span>Photo from your phone.</span>}
                     <strong>SIMULATED RESULTS — not detected from your photo</strong>
                     <span>{scan.candidates.length} demo suggestions added to Selected. Remove any that are wrong and add what's missing.</span>
                   </div>
@@ -323,7 +341,7 @@ export function ScanScreen() {
             </div>
             {scan && !scan.simulated && (
                 <div className="ai-results" role="status">
-                  <strong>AI RESULTS{scan.model ? ` · ${scan.model}` : ''}</strong>
+                  <strong>AI RESULTS{scan.model ? ` · ${scan.model}` : ''}{scan.source === 'phone' ? ' · photo from your phone' : ''}</strong>
                   <span>{scan.notice}</span>
                   {scan.conditions_note && <span><Icon name="info" size={16} /> {scan.conditions_note}</span>}
                   {scan.candidates.length > 0 && (
@@ -467,6 +485,7 @@ export function ScanScreen() {
           </div>
         </div>
       )}
+      {phoneOpen && <PhoneScanSheet recognition={recognition} onResult={phoneResult} onClose={() => setPhoneOpen(false)} />}
     </div>
   )
 }

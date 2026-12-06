@@ -172,3 +172,24 @@ Backup taken before the Dec 4 Gordon deployment (commit `d24ecc8`): `~/skh-backu
   3. Type a question to Gordon with the on-screen keyboard.
   4. Close the site with **Close website**, then reopen it and close it with the **×** on its title bar. The Hub should return to full width both times.
 
+## Scan with phone (ADR-052)
+**Status Dec 6:** implemented on the Mac, not yet deployed. Test on home Wi-Fi first, then on the showcase hotspot. Don't assume the hotspot works until it has been tested.
+- **Turn on** (owner approval): add `Environment=SKH_PHONE_SCAN=on` to `~/.config/systemd/user/skh-backend.service.d/recipe-sources.conf`, then run `systemctl --user daemon-reload && systemctl --user restart skh-backend`.
+  - Check: `curl -s http://127.0.0.1:8000/api/phone-scan` should report `"enabled": true`.
+  - `ss -ltn | grep 8001` shows the listener.
+- **Turn off:** remove the line, then daemon-reload and restart. Port 8001 closes, the button disappears, and everything else is unchanged.
+- **What the network can reach:** only `GET /p/<code>` and `POST /p/<code>/photo`. The rest of the API stays on 127.0.0.1:8000. This Pi has no firewall, so the listener's own rules are the protection:
+  - private addresses only;
+  - single-use 10-minute codes;
+  - a limit on wrong guesses.
+- **Network:** the phone must be on the same network as the Pi. Venue Wi-Fi often blocks devices from reaching each other.
+  - The dependable showcase setup is the Pi joined to the owner's phone hotspot. The QR code uses the Pi's current private address, so it follows the network change.
+  - Many Android phones can't open `.local` names, so the QR code uses the address.
+- **Privacy:** plain HTTP, so other devices on the same network could see a photo in transit. Use only a trusted home network or your own hotspot. Photos stay in memory and aren't saved, and codes and photos aren't logged.
+- **Test on the Pi:**
+  1. Open Scan → From a photo → Scan with phone, and scan the code with the phone.
+  2. Take a photo, then Send. The phone should say "Done…".
+  3. On the Hub, the suggestions appear in the list. Save, then check My Kitchen and the recipe ranking.
+  4. Scan the same code again: it should say "already been used".
+  5. Make a code and press Cancel: the phone should say "cancelled".
+
