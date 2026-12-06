@@ -229,3 +229,73 @@ def test_api_converter_endpoint():
     c = TestClient(app)
     assert c.post("/api/assistant/convert", json={"amount": "2", "from_unit": "cup", "to_unit": "ml"}).json()["result"] == "473.176 ml"
     assert "density" in c.post("/api/assistant/convert", json={"amount": "1", "from_unit": "cup", "to_unit": "g"}).json()["error"]
+
+
+# ------------------------------------------------------------------ Dec 5 regression: thinking block before a tool call
+# On the Pi, Haiku 5.5 answered "Convert 2 cups to ml" with [thinking, tool_use]. The old loop rebuilt the turn and
+# turned the thinking block into an empty text block; the real API rejected the next request with HTTP 400
+# ("messages: text content blocks must be non-empty"). StrictClient applies that same rule.
+def _bad_request(msg):
+    return anthropic.BadRequestError(msg, response=httpx.Response(400, request=_req()),
+                                     body={"type": "error", "error": {"type": "invalid_request_error", "message": msg}})
+
+
+class StrictClient(FakeClient):
+    def __init__(self, *responses):
+        super().__init__(*responses)
+        self.raw: list[dict] = []
+
+    def create(self, **kw):
+        self.raw.append(kw)
+        for m in kw["messages"]:
+            for b in (m["content"] if isinstance(m["content"], list) else []):
+                kind = b.get("type") if isinstance(b, dict) else getattr(b, "type", None)
+                txt = b.get("text") if isinstance(b, dict) else getattr(b, "text", None)
+                if kind == "text" and not txt:
+                    raise _bad_request("messages: text content blocks must be non-empty")
+        return super().create(**kw)
+
+
+def thinking_then_tool(name, args, tid="t1"):
+    return NS(content=[NS(type="thinking", thinking="", signature="sig-abc"), NS(type="tool_use", id=tid, name=name, input=args)],
+              stop_reason="tool_use", model=DEFAULT_MODEL)
+
+
+def test_thinking_block_before_a_tool_call_is_sent_back_unchanged():
+    first = thinking_then_tool("convert_units", {"amount": 2, "from_unit": "cup", "to_unit": "ml"})
+    fake = StrictClient(first, text("2 cups is about 473 ml."))
+    out = Gordon(client=fake).reply(req("Convert 2 cups to ml"), None)
+    assert out.mode == "claude" and out.reply == "2 cups is about 473 ml." and out.conversions[0].result == "473.176 ml"
+    assistant_turn = fake.raw[1]["messages"][1]
+    assert assistant_turn["role"] == "assistant" and assistant_turn["content"] is first.content   # same blocks, same order
+    assert assistant_turn["content"][0].type == "thinking" and assistant_turn["content"][0].signature == "sig-abc"
+
+
+def test_thinking_block_with_a_timer_and_text_preamble():
+    resp = NS(content=[NS(type="thinking", thinking="", signature="s"), NS(type="text", text="Starting it now."),
+                       NS(type="tool_use", id="t1", name="set_timer", input={"minutes": 12, "label": "rice"})],
+              stop_reason="tool_use", model=DEFAULT_MODEL)
+    out = Gordon(client=StrictClient(resp, text("The rice timer is running."))).reply(req("12 minute rice timer"), None)
+    assert [(t.seconds, t.label) for t in out.timers] == [(720, "rice")] and out.reply == "The rice timer is running."
+
+
+def test_api_400_is_friendly_and_logged_without_the_question(caplog):
+    fake = FakeClient(error=_bad_request("messages: text content blocks must be non-empty"))
+    from app.assistant import AssistantError
+    with caplog.at_level("WARNING", logger="app.assistant"), pytest.raises(AssistantError) as e:
+        Gordon(client=fake).reply(req("Convert 2 cups to ml, my secret question"), None)
+    assert e.value.status == 502 and "(400)" in e.value.message
+    logged = " ".join(r.getMessage() for r in caplog.records)
+    assert "status=400" in logged and "invalid_request_error" in logged and "secret question" not in logged
+
+
+def test_weight_to_volume_refusal_tells_the_model_not_to_estimate():
+    fake = FakeClient(thinking_then_tool("convert_units", {"amount": 100, "from_unit": "g", "to_unit": "cup"}),
+                      text("The app can't convert grams to cups. Weigh the flour instead."))
+    out = Gordon(client=fake).reply(req("How many cups is 100 g of flour?"), None)
+    assert out.conversions[0].result is None and "density" in out.conversions[0].error
+    sent = json.dumps(fake.calls[1])
+    assert "do not estimate" in sent and "weighing" in sent
+    for must in ("including weight to volume", "no verified", "Never give approximate weight-to-volume equivalents",
+                 "about N grams per cup"):
+        assert must in SYSTEM_PROMPT

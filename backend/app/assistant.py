@@ -53,9 +53,12 @@ SYSTEM_PROMPT = """You are Gordon, a friendly, practical cooking assistant on a 
 
 How to answer:
 - Keep answers short and plain: at most about 80 words, no tables, no markdown headings.
-- For any unit conversion, call convert_units and use its result; never calculate conversions \
-yourself. Weight and volume can't be converted without the ingredient's density: say so instead of \
-guessing.
+- For any unit conversion, including weight to volume, call convert_units and use its result; never \
+calculate conversions yourself.
+- Weight and volume (for example grams and cups) can't be converted here: the app has no verified \
+ingredient densities. When convert_units refuses, say the app can't convert it and suggest weighing the \
+ingredient or using the recipe's own measurement. Never give approximate weight-to-volume equivalents, \
+typical densities or "about N grams per cup" figures, not even as a rough guide.
 - When the user wants a timer, call set_timer. Never pretend a timer is running without calling it.
 - You have NOT seen any recipe website or external page the user may have open. Never claim to know \
 what it says. If you need its details, ask the user to tell you.
@@ -310,6 +313,11 @@ class Gordon:
             except anthropic.RateLimitError:
                 raise AssistantError(503, "The AI service is busy or a usage limit was reached. Try again shortly.") from None
             except anthropic.APIStatusError as exc:
+                # Error type and request id only: never the question text or the key.
+                err = getattr(exc, "body", None)
+                err_type = err.get("error", {}).get("type") if isinstance(err, dict) else None
+                log.warning("gordon api error: status=%s type=%s request_id=%s", exc.status_code, err_type,
+                            getattr(exc, "request_id", None))
                 raise AssistantError(502, f"The AI service returned an error ({exc.status_code}). Try again.") from None
             out.model = getattr(resp, "model", None) or self.model
             blocks = getattr(resp, "content", []) or []
@@ -328,7 +336,9 @@ class Gordon:
                 if getattr(b, "type", None) != "tool_use":
                     continue
                 results.append({"type": "tool_result", "tool_use_id": b.id, "content": self._run_tool(b.name, b.input or {}, req, recipe, out)})
-            messages.append({"role": "assistant", "content": [_block_dict(b) for b in blocks]})
+            # Send the model's turn back exactly as received. Rebuilding it turned a "thinking" block into an
+            # empty text block, which the API rejects with 400 (confirmed on the Pi, Dec 5).
+            messages.append({"role": "assistant", "content": blocks})
             messages.append({"role": "user", "content": results})
         else:
             out.reply = out.reply or "Sorry, that took too many steps. Please ask again more simply."
@@ -340,7 +350,12 @@ class Gordon:
         if name == "convert_units":
             c = convert_tool(args.get("amount"), args.get("from_unit"), args.get("to_unit"))
             out.conversions.append(c)
-            return f"{c.amount} {c.from_unit} = {c.result}" if c.result else f"error: {c.error}"
+            if c.result:
+                return f"{c.amount} {c.from_unit} = {c.result}"
+            if "density" in (c.error or ""):
+                return (f"error: {c.error} The app has no verified density data, so do not estimate one or give an "
+                        "approximate equivalent; suggest weighing the ingredient or using the recipe's own measurement.")
+            return f"error: {c.error}"
         if name == "set_timer":
             t = timer_tool(args.get("minutes"), args.get("label"))
             if t is None:
@@ -352,12 +367,6 @@ class Gordon:
         if name == "my_kitchen" and req.kitchen:
             return "The user's kitchen has: " + ", ".join(n.strip() for n in req.kitchen)
         return "error: that tool isn't available."
-
-
-def _block_dict(b: Any) -> dict[str, Any]:
-    if getattr(b, "type", None) == "tool_use":
-        return {"type": "tool_use", "id": b.id, "name": b.name, "input": b.input or {}}
-    return {"type": "text", "text": getattr(b, "text", "")}
 
 
 def gordon_from_env() -> Optional[Gordon]:

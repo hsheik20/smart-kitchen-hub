@@ -545,3 +545,32 @@ Status: implemented on the Mac (owner-approved Dec 4); not on the Pi. The labwc 
 **Tests:** 46 backend tests (address rules, availability, fixed arguments and minimal environment, one window at a time, start failures, close and kill, × detection, leftover windows, kiosk never matched, API 404/409/422/503/403) and 5 walkthrough checks (left-half layout at 1024×600 with no control beyond 512 px, recipe id only sent, compact Gordon labelled simulated, a timer in the left half, × detection, Close website, failed close, no button when off or outside the kiosk).
 
 **Pending:** the owner's touch check on the Pi (both windows, the on-screen keyboard, the title-bar ×), then the owner decides whether the labwc rule becomes permanent. Enabling needs one line, `Environment=SKH_SPLIT=on`, in the service's override file (owner approval).
+
+
+## ADR-051 — Gordon: the model's tool-use turn is sent back unchanged; no weight-to-volume estimates (Dec 5, 2026)
+Status: fixed on the Mac; deployment to the Pi follows. This builds on ADR-049 and doesn't rewrite it.
+
+**What the first live test on the Pi showed (Dec 5, owner's key, `claude-haiku-5-5`):** 7 of 8 questions worked, in 1.0–4.3 s. "Convert 2 cups to ml" failed with HTTP 400.
+
+**Cause, confirmed on the Pi before the fix.** A one-off diagnostic used the service's own environment; the key was never read or printed.
+- The model answered with `[thinking, tool_use]`.
+- The loop rebuilt the turn, and turned the thinking block into an empty text block.
+- The API rejected that: "messages: text content blocks must be non-empty".
+- Sending the same response blocks back unchanged succeeded. The timer request had worked only because that reply had no thinking block.
+
+**Decisions:**
+- **The assistant's turn is appended exactly as the API returned it**, with the same blocks in the same order, including thinking blocks and their signatures.
+- **API errors are logged by status, error type and request id only.** Never question text or the key.
+- **No weight-to-volume estimates.** The live answer to "100 g flour in cups" refused, then volunteered "about 120 g per cup". The converter has no verified density data, so:
+  - Gordon is told to call `convert_units` for weight-to-volume questions too;
+  - when it refuses, he says the app can't convert it and suggests weighing or the recipe's own measurement;
+  - he must never give approximate equivalents, typical densities or "about N grams per cup", even as a rough guide.
+  - The refusal sent to the model repeats this.
+
+**Tests:** 4 regression tests.
+- A strict fake API that rejects empty text blocks, as the real one does.
+- A thinking block before a conversion, and before a timer with a text preamble. Both fail with the old loop.
+- A 400 that is friendly to the user and logged without the question.
+- The refusal wording and the prompt rules.
+
+The real check is on the Pi after deployment: the conversion and the 100 g flour question.
