@@ -57,7 +57,7 @@ export function RecipeScreen({ id }: { id: string }) {
   const originalUrl = r.source.is_sample_data ? null : (r.source.original_url ?? r.source.url)
   const splitButton = splitReady && originalUrl ? (
     <button type="button" className={`btn ${canShowSteps ? 'btn-secondary' : 'btn-primary btn-lg'}`} onClick={cookFromOriginal} disabled={opening}>
-      <Icon name="book" size={22} /> {opening ? 'Opening…' : 'Cook from the original'}
+      <Icon name="book" size={22} /> {opening ? 'Opening…' : r.source.provider === 'themealdb' ? 'Cook with TheMealDB page' : 'Cook from the original'}
     </button>
   ) : null
 

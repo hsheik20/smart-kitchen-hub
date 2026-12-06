@@ -23,7 +23,7 @@ from .assistant import (AssistantError, AssistantReply, AssistantRequest, Assist
 from .transfer import TransferInputError, plan_transfer
 from .phone_scan import (PhoneScanError, PhoneScanPoll, PhoneScanService, PhoneScanSessionOut, PhoneScanSettings,
                          PhoneScanStart, PhoneScanStatus)
-from .sidewindow import SideWindow, SideWindowError, SideWindowRequest, SideWindowStatus, original_address, side_window_from_env
+from .sidewindow import SideWindow, SideWindowError, SideWindowRequest, SideWindowStatus, side_window_from_env, side_window_page
 from .scans import MAX_IMAGE_BYTES, ScanInputError, VisionError, VisionProvider, default_provider, run_scan
 from .camera import CameraAdapter, CameraError, camera_from_env
 from .vision_claude import ClaudeVision, recognition_status, vision_from_env
@@ -450,16 +450,17 @@ def side_window_status(side: SideWindow = Depends(get_side_window)):
 @app.post("/api/side-window/open", response_model=SideWindowStatus)
 def side_window_open(body: SideWindowRequest, request: Request, side: SideWindow = Depends(get_side_window),
                      registry: RecipeRegistry = Depends(get_registry)):
-    """Open a known recipe's original page on the right half (replaces any open one)."""
+    """Open a known recipe's page on the right half (replaces any open one): TheMealDB's own page for its
+    recipes (ADR-053), otherwise the original page the provider names (ADR-050)."""
     _from_this_app(request)
     if not side.status().enabled:
         raise HTTPException(status_code=503, detail=side.status().message)
     recipe = _recipe_or_404(registry, body.recipe_id)
-    url = original_address(recipe)
-    if url is None:
+    page = side_window_page(recipe)
+    if page is None:
         raise HTTPException(status_code=409, detail="This recipe has no original web page to open.")
     try:
-        return side.open(recipe.id, url)
+        return side.open(recipe.id, page.url, page.showing, page.site_name)
     except SideWindowError as exc:
         raise HTTPException(status_code=exc.status, detail=exc.message) from None
 

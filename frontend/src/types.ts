@@ -418,4 +418,5 @@ export interface PhoneScanStatus { enabled: boolean; message: string }
 export interface PhoneScanSession { session_id: string; url: string; expires_in: number }
 export type PhoneScanState = 'waiting' | 'receiving' | 'recognising' | 'done' | 'failed' | 'expired' | 'cancelled' | 'collected'
 export interface PhoneScanPoll { state: PhoneScanState; message: string; expires_in: number; result: ScanResult | null }
-export interface SideWindowStatus { enabled: boolean; open: boolean; recipe_id: string | null; url: string | null; message: string }
+export interface SideWindowStatus { enabled: boolean; open: boolean; recipe_id: string | null; url: string | null
+  showing?: 'provider' | 'original' | null; site_name?: string | null; message: string }

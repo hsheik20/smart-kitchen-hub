@@ -635,3 +635,38 @@ Status: implemented on the Mac (owner-approved design, Dec 6). Not on the Pi: it
 - Pi deployment and a real phone with real AI on home Wi-Fi.
 - The showcase hotspot: not assumed to work until tested.
 - Several photos per code (owner: after the showcase).
+
+
+## ADR-053 — Split screen shows TheMealDB's own page for TheMealDB recipes; "Close and choose another recipe" (Dec 6, 2026)
+Status: implemented on the Mac (owner-approved Dec 6). This changes one choice in ADR-050 and leaves the rest of it unchanged.
+
+**What happened:** during the owner's touch test, Chicken Congee (`themealdb:52956`) opened its listed source, `sueandgambo.com/pages/chicken-congee`. It showed an age-and-gender questionnaire instead of a recipe.
+- **What a read-only check found:**
+  - the domain was re-registered in November 2024;
+  - the page is a "Redirecting…" stub that sends visitors through `router.parklogic.com`, a domain-parking traffic router;
+  - the original recipe is gone, and there's no legitimate way to dismiss the page.
+- **Other source links from the demo kitchen's matches:**
+  - BBC Good Food opens behind a full-screen privacy-consent dialog, a legitimate consent mechanism we must leave alone;
+  - River Cottage's link redirects to its general recipe index;
+  - Genius Kitchen's link redirects to Food.com.
+- **TheMealDB's own meal pages** open straight to the dish, ingredients and instructions.
+
+**Decisions:**
+- **For TheMealDB recipes the side window opens TheMealDB's own meal page** (`source.url`), but only when it really is a `themealdb.com` address. Otherwise it falls back to the earlier rule.
+  - Nothing about the source data changes. The creator, publisher and original source address stay in the attribution, in the recipe page's "Original" line and in its QR code.
+- **The Hub names the site it is showing.** The status reports `showing` (`provider` or `original`) and `site_name`.
+  - The left pane says "The page on the right is this recipe on **TheMealDB**, the recipe database this app uses, not part of Smart Kitchen Hub", then "It lists the recipe's original source as …". It never presents TheMealDB as the creator (tested).
+  - The recipe page's button reads "Cook with TheMealDB page" for these recipes.
+- **Other providers are unchanged** (ADR-050): the original page the provider names, else the provider's page. Tested with Tiny Plates-style and generic providers.
+- **"Close and choose another recipe"** sits under "Close website" in the left pane. It closes the website the same safe way (the side window's own process only; the kiosk is never touched) and opens the recipe recommendations at full width. "Close website" still returns to the current recipe. A failed close still leaves the half-width view, with advice to use the ×.
+
+**Tests:**
+- 6 backend tests:
+  - TheMealDB page chosen over a publisher link, including the Dec 6 case;
+  - TheMealDB without a creator link;
+  - look-alike and local addresses never treated as TheMealDB;
+  - other providers keep the original page;
+  - the API reports `showing` and `site_name` and launches TheMealDB's address.
+- 2 walkthrough checks: the left pane's wording and attribution, and the new button.
+
+**Not changed:** the labwc rule (still temporary) and the QR code's address.

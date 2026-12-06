@@ -167,10 +167,10 @@ Backup taken before the Dec 4 Gordon deployment (commit `d24ecc8`): `~/skh-backu
 - **Turn off:** remove that line, then daemon-reload and restart. The recipe page keeps the QR code.
 - **Browser data:** the side window has its own profile in `~/.config/skh-original` (mode 700). Cookies from recipe sites stay there, on the Pi. The kiosk's profile is separate.
 - **Touch check:**
-  1. Open a TheMealDB recipe and tap **Cook from the original**: the site opens on the right and the Hub moves to the left half.
+  1. Open a TheMealDB recipe and tap **Cook with TheMealDB page**. TheMealDB's page for that recipe opens on the right (ADR-053), and the Hub moves to the left half.
   2. Tap and scroll both sides. The site must stay visible.
   3. Type a question to Gordon with the on-screen keyboard.
-  4. Close the site with **Close website**, then reopen it and close it with the **×** on its title bar. The Hub should return to full width both times.
+  4. Close the site with **Close website** (back to the recipe), then reopen it and close it with the **×** on its title bar. The Hub should return to full width both times. **Close and choose another recipe** closes it and opens the recommendations.
 
 ## Scan with phone (ADR-052)
 **Status Dec 6:** implemented on the Mac, not yet deployed. Test on home Wi-Fi first, then on the showcase hotspot. Don't assume the hotspot works until it has been tested.

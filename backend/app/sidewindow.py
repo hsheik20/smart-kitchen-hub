@@ -27,7 +27,7 @@ import subprocess
 import threading
 import time
 from pathlib import Path
-from typing import Callable, Optional, Protocol
+from typing import Callable, Literal, NamedTuple, Optional, Protocol
 from urllib.parse import urlsplit
 
 from pydantic import BaseModel, ConfigDict, Field
@@ -49,6 +49,8 @@ class SideWindowStatus(BaseModel):
     open: bool
     recipe_id: Optional[str] = None
     url: Optional[str] = None
+    showing: Optional[Literal["provider", "original"]] = None   # the recipe source's own page, or the creator's site
+    site_name: Optional[str] = None                              # the website shown on the right, e.g. "TheMealDB"
     message: str
 
 
@@ -86,13 +88,41 @@ def safe_url(raw: Optional[str]) -> Optional[str]:
     return None if (ip.is_private or ip.is_loopback or ip.is_link_local or ip.is_reserved or ip.is_unspecified or ip.is_multicast) else raw
 
 
-def original_address(recipe: Recipe) -> Optional[str]:
-    """The page the provider says the recipe came from, else the provider's own page (as the QR code).
-    Sample recipes have none."""
-    if recipe.source.is_sample_data:
+class SidePage(NamedTuple):
+    url: str
+    showing: Literal["provider", "original"]
+    site_name: str
+
+
+THEMEALDB_HOSTS = ("themealdb.com",)
+
+
+def _host(url: str) -> str:
+    return (urlsplit(url).hostname or "").lower()
+
+
+def side_window_page(recipe: Recipe) -> Optional[SidePage]:
+    """Which page the side window shows for a recipe. Sample recipes have none.
+
+    TheMealDB recipes (ADR-053): TheMealDB's own page for the meal, which always opens straight to the
+    recipe. Its "source" links point at publishers' sites that may have expired, moved or put a consent
+    wall or survey first (Dec 6: one had become a parked domain serving an age/gender survey). The
+    creator's address stays in the attribution and the QR code. Only a themealdb.com address qualifies.
+    Other providers: the original page the provider names, else the provider's own page (ADR-050)."""
+    src = recipe.source
+    if src.is_sample_data:
         return None
-    url = recipe.source.original_url or recipe.source.url
-    return safe_url(str(url)) if url else None
+    if src.provider == "themealdb" and src.url:
+        page = safe_url(str(src.url))
+        if page and any(_host(page) == h or _host(page).endswith("." + h) for h in THEMEALDB_HOSTS):
+            return SidePage(page, "provider", "TheMealDB")
+    raw = src.original_url or src.url
+    page = safe_url(str(raw)) if raw else None
+    if page is None:
+        return None
+    if src.original_url and raw == src.original_url:
+        return SidePage(page, "original", src.publisher or _host(page).removeprefix("www."))
+    return SidePage(page, "provider", src.name)
 
 
 class Proc(Protocol):
@@ -166,6 +196,7 @@ class SideWindow:
         self._proc: Optional[Proc] = None
         self._recipe_id: Optional[str] = None
         self._url: Optional[str] = None
+        self._page: tuple[Optional[str], Optional[str]] = (None, None)   # (showing, site_name)
 
     # ------------------------------------------------------------ state
     def _unavailable_reason(self) -> Optional[str]:
@@ -190,6 +221,7 @@ class SideWindow:
             return SideWindowStatus(enabled=False, open=False, message=reason)
         if self._alive():
             return SideWindowStatus(enabled=True, open=True, recipe_id=self._recipe_id, url=self._url,
+                                    showing=self._page[0], site_name=self._page[1],
                                     message="The original recipe is open on the right.")
         self._proc = self._recipe_id = self._url = None
         if self._find_pids():           # left over from before a backend restart
@@ -197,7 +229,8 @@ class SideWindow:
         return SideWindowStatus(enabled=True, open=False, message="No website is open.")
 
     # ------------------------------------------------------------ actions
-    def open(self, recipe_id: str, url: str) -> SideWindowStatus:
+    def open(self, recipe_id: str, url: str, showing: Literal["provider", "original"] = "original",
+             site_name: Optional[str] = None) -> SideWindowStatus:
         address = safe_url(url)
         if address is None:
             raise SideWindowError(409, "This recipe's address can't be opened here.")
@@ -224,7 +257,7 @@ class SideWindow:
             self._sleep(START_CHECK_S)
             if proc.poll() is not None:
                 raise SideWindowError(502, "The website window closed straight away. Try again, or scan the QR code.")
-            self._proc, self._recipe_id, self._url = proc, recipe_id, address
+            self._proc, self._recipe_id, self._url, self._page = proc, recipe_id, address, (showing, site_name)
             return self._status()
 
     def close(self) -> SideWindowStatus:
@@ -234,6 +267,7 @@ class SideWindow:
 
     def _close(self) -> None:
         proc, self._proc, self._recipe_id, self._url = self._proc, None, None, None
+        self._page = (None, None)
         if proc is not None and proc.poll() is None:
             proc.terminate()
             try:

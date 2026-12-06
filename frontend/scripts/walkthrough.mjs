@@ -533,11 +533,12 @@ await check('"Ask Gordon" on a recipe opens Gordon with that recipe as context',
 // The side-window endpoints are replaced in this throwaway browser by a small stand-in, so no real window
 // opens; the backend's own rules (known recipes only, no URL from the app, kiosk never closed) are pytest-tested.
 const SIDE_MOCK = `(() => {
-  const S = window.__side = { enabled: true, open: false, calls: [], closeFails: false }
+  const S = window.__side = { enabled: true, open: false, calls: [], closeFails: false, showing: 'original' }
   const orig = window.fetch.bind(window)
   const json = (b, status = 200) => new Response(JSON.stringify(b), { status, headers: { 'Content-Type': 'application/json' } })
   const st = () => ({ enabled: S.enabled, open: S.open, recipe_id: S.open ? 'seed:zucchini-rice' : null,
-    url: S.open ? 'https://www.example-recipes.com/zucchini-rice' : null, message: 'stand-in' })
+    url: S.open ? (S.showing === 'provider' ? 'https://www.themealdb.com/meal/52772' : 'https://www.example-recipes.com/zucchini-rice') : null,
+    showing: S.open ? S.showing : null, site_name: S.open ? (S.showing === 'provider' ? 'TheMealDB' : 'Example Recipes') : null, message: 'stand-in' })
   window.fetch = async (u, o = {}) => {
     const url = String(u)
     if (url.includes('/api/side-window')) {
@@ -592,6 +593,22 @@ await check('"Close website" closes it and restores full width; a failed close s
   await ev(`__t.all('.timer-pill button').forEach(b=>b.click())`)
   return [...a, ...b]
 }, (v) => v[0] === '#/recipe/seed%3Azucchini-rice' && v[1] === '/api/side-window/close ' && v[2] === '#/recipe/seed%3Azucchini-rice' && v[3].includes('×'))
+await check('TheMealDB page on the right: the Hub names TheMealDB as the site shown and keeps the original source, without calling TheMealDB the creator', async () => {
+  await ev(`window.__side.showing = 'provider'`)
+  await ev(`__t.click('Cook from the original', '.recipe-actions button')`); await sleep(2600)
+  const text = await ev(`__t.q('.original-shown').textContent.replace(/\\s+/g,' ')`)
+  return [text.includes('this recipe on TheMealDB, the recipe database this app uses'), text.includes('themealdb.com/meal/52772'),
+    text.includes('original source as example-recipes.com/zucchini-rice'), /TheMealDB.{0,20}creator/i.test(text),
+    await ev(`__t.q('.original-source dl').textContent.includes('Example Recipes')`)]
+}, (v) => v[0] && v[1] && v[2] && v[3] === false && v[4])
+await shot('31b-split-themealdb')
+await check('"Close and choose another recipe" closes the website and opens the recipe recommendations at full width', async () => {
+  await ev(`__t.click('Close and choose another recipe', '.original-another')`); await sleep(700)
+  const r = [await ev('location.hash'), (await sideCalls()).slice(-1)[0], await ev(`document.querySelectorAll('.split-app').length`),
+    await ev(`document.querySelectorAll('.nav').length`), await ev(`__t.q('.toast').textContent`)]
+  await ev(`window.__side.showing = 'original'; window.__side.open = false`)
+  return r
+}, (v) => v[0] === '#/recipes' && v[1] === '/api/side-window/close ' && v[2] === 0 && v[3] === 1 && v[4].includes('Choose another recipe'))
 await send('Page.removeScriptToEvaluateOnNewDocument', { identifier: sideMockId })
 await check('no "Cook from the original" button when the device has split-screen off, or outside the kiosk', async () => {
   await load('?mode=kiosk#/recipe/seed%3Azucchini-rice'); await sleep(600)

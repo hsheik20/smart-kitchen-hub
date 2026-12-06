@@ -13,7 +13,7 @@ from fastapi.testclient import TestClient
 
 from app.data import RECIPES
 from app.main import app, get_registry, get_side_window
-from app.sidewindow import (OFF_MESSAGE, PROFILE_DIRECTORY, SideWindow, SideWindowError, find_wayland, original_address,
+from app.sidewindow import (OFF_MESSAGE, PROFILE_DIRECTORY, SideWindow, SideWindowError, find_wayland, side_window_page,
                             profile_browser_pids, safe_url, side_window_from_env)
 
 URL = "https://www.example-recipes.com/recipes/teriyaki-chicken"
@@ -83,14 +83,47 @@ def test_unsafe_or_local_addresses_are_refused(url):
     assert safe_url(url) is None
 
 
-def test_original_address_is_the_qr_address_and_samples_have_none():
+def _with_source(**changes):
     seed = RECIPES[0]
-    assert original_address(seed) is None
-    ext = seed.model_copy(update={"source": seed.source.model_copy(update={
-        "is_sample_data": False, "url": "https://www.themealdb.com/meal/52772", "original_url": URL})})
-    assert original_address(ext) == URL
-    no_orig = ext.model_copy(update={"source": ext.source.model_copy(update={"original_url": None})})
-    assert original_address(no_orig) == "https://www.themealdb.com/meal/52772"
+    return seed.model_copy(update={"source": seed.source.model_copy(update={"is_sample_data": False, **changes})})
+
+
+def test_sample_recipes_have_no_page():
+    assert side_window_page(RECIPES[0]) is None
+
+
+def test_themealdb_recipes_open_themealdb_own_page_not_the_publisher_link():
+    # Dec 6: the publisher link for Chicken Congee had become a parked domain showing an age/gender survey.
+    r = _with_source(provider="themealdb", name="TheMealDB", url="https://www.themealdb.com/meal/52956",
+                     original_url="https://sueandgambo.com/pages/chicken-congee", creator=None, publisher=None)
+    page = side_window_page(r)
+    assert page == ("https://www.themealdb.com/meal/52956", "provider", "TheMealDB")
+    assert str(r.source.original_url) == "https://sueandgambo.com/pages/chicken-congee"   # attribution untouched
+
+
+def test_themealdb_without_a_creator_link_also_opens_its_page():
+    r = _with_source(provider="themealdb", name="TheMealDB", url="https://www.themealdb.com/meal/52772", original_url=None)
+    assert side_window_page(r).url == "https://www.themealdb.com/meal/52772"
+
+
+@pytest.mark.parametrize("url", ["https://themealdb.com.evil.example/meal/1", "https://evil.example/www.themealdb.com/meal/1",
+                                 "http://127.0.0.1/meal/1"])
+def test_only_a_real_themealdb_address_counts_as_its_page(url):
+    r = _with_source(provider="themealdb", name="TheMealDB", url=url, original_url=URL)
+    page = side_window_page(r)
+    assert page is None or page.url != url
+    if page:
+        assert page == (URL, "original", "example-recipes.com")
+
+
+def test_other_providers_keep_opening_the_original_page():
+    tp = _with_source(provider="tinyplates", name="Tiny Plates", url="https://tinyplates.example/r/9",
+                      original_url="https://www.directoalpaladar.com/recetas/x", publisher="Directo al Paladar")
+    assert side_window_page(tp) == ("https://www.directoalpaladar.com/recetas/x", "original", "Directo al Paladar")
+    no_pub = _with_source(provider="otherdb", name="Other DB", url="https://otherdb.example/r/1", original_url=URL, publisher=None)
+    assert side_window_page(no_pub) == (URL, "original", "example-recipes.com")
+    page_only = _with_source(provider="otherdb", name="Other DB", url="https://otherdb.example/r/1", original_url=None)
+    assert side_window_page(page_only) == ("https://otherdb.example/r/1", "provider", "Other DB")
 
 
 # ------------------------------------------------------------------ availability
@@ -240,7 +273,8 @@ class OneRecipeRegistry:
 def _external():
     seed = RECIPES[0]
     return seed.model_copy(update={"id": "themealdb:52772", "source": seed.source.model_copy(update={
-        "provider": "themealdb", "is_sample_data": False, "url": "https://www.themealdb.com/meal/52772", "original_url": URL})})
+        "provider": "themealdb", "name": "TheMealDB", "is_sample_data": False, "url": "https://www.themealdb.com/meal/52772",
+        "original_url": URL})})
 
 
 def test_api_is_off_by_default():
@@ -262,9 +296,12 @@ def test_api_opens_only_known_recipes_at_their_own_address(tmp_path):
         assert c.post("/api/side-window/open", json={"recipe_id": "themealdb:52772", "url": "https://evil.example"}).status_code == 422
         assert c.post("/api/side-window/open", json={"recipe_id": ""}).status_code == 422
         r = c.post("/api/side-window/open", json={"recipe_id": "themealdb:52772"})
-        assert r.status_code == 200 and r.json()["open"] and r.json()["url"] == URL
-        assert launcher.calls[-1][0][-1] == f"--app={URL}"
-        assert c.get("/api/side-window").json()["recipe_id"] == "themealdb:52772"
+        mdb = "https://www.themealdb.com/meal/52772"
+        assert r.status_code == 200 and r.json()["open"] and r.json()["url"] == mdb
+        assert r.json()["showing"] == "provider" and r.json()["site_name"] == "TheMealDB"
+        assert launcher.calls[-1][0][-1] == f"--app={mdb}"                  # not the publisher link
+        st = c.get("/api/side-window").json()
+        assert st["recipe_id"] == "themealdb:52772" and st["site_name"] == "TheMealDB"
         assert c.post("/api/side-window/close").json()["open"] is False and launcher.procs[-1].terminated
     finally:
         app.dependency_overrides.clear()

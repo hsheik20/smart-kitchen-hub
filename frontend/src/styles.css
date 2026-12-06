@@ -596,3 +596,4 @@ input[type="checkbox"], input[type="radio"] { width: 26px; height: 26px; flex: n
 .phone-status { font-weight: 700; font-size: 1.05rem; display: flex; align-items: center; gap: 6px; margin: 0 0 6px; color: var(--olive-2); }
 .phone-status.is-ended { color: var(--warn-ink, #8a3b12); }
 .phone-note { font-size: .8rem; }
+.original-another { align-self: stretch; min-height: 48px; }
