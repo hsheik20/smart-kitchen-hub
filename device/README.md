@@ -144,6 +144,8 @@ Backup taken before this deployment: `~/skh-backups/2026-12-03-pre-m43` (storage
 
 Backup taken before the Dec 4 deployment (Tiny Plates, Top 5, QR links): `~/skh-backups/2026-12-04-pre-m43b` (storage v3, restore steps in its `RESTORE.txt`). Earlier backups are kept.
 
+Backup taken before the Dec 4 Gordon deployment (commit `d24ecc8`): `~/skh-backups/2026-12-04-pre-gordon`. It holds the browser data with checksums, plus a snapshot of the code without `.venv` (`code-before.tar.gz`). Restore steps are in its `RESTORE.txt`.
+
 ## Gordon, the cooking assistant (ADR-049)
 - **Default:** simulated Gordon only, clearly labelled. Timers and the unit converter are real and work offline.
 - **To turn on AI Gordon:** the owner adds one line, `SKH_ASSISTANT=on`, to the private `~/.config/smart-kitchen-hub/ai.env` (the same file that holds `ANTHROPIC_API_KEY`), then restarts the service: `systemctl --user restart skh-backend`. The key stays on the Pi and is never sent to the browser.
