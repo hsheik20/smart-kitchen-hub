@@ -527,6 +527,77 @@ await check('"Ask Gordon" on a recipe opens Gordon with that recipe as context',
   return r
 }, (v) => v[0] && v[1] === 'seed:zucchini-rice' && v[2] === '(Simulated) 2 cup = 473.176 ml.')
 
+// ---------------------------------------------------------------- 11. split-screen cooking (ADR-050)
+// The side-window endpoints are replaced in this throwaway browser by a small stand-in, so no real window
+// opens; the backend's own rules (known recipes only, no URL from the app, kiosk never closed) are pytest-tested.
+const SIDE_MOCK = `(() => {
+  const S = window.__side = { enabled: true, open: false, calls: [], closeFails: false }
+  const orig = window.fetch.bind(window)
+  const json = (b, status = 200) => new Response(JSON.stringify(b), { status, headers: { 'Content-Type': 'application/json' } })
+  const st = () => ({ enabled: S.enabled, open: S.open, recipe_id: S.open ? 'seed:zucchini-rice' : null,
+    url: S.open ? 'https://www.example-recipes.com/zucchini-rice' : null, message: 'stand-in' })
+  window.fetch = async (u, o = {}) => {
+    const url = String(u)
+    if (url.includes('/api/side-window')) {
+      S.calls.push({ path: url.slice(url.indexOf('/api/')), method: o.method || 'GET', body: o.body ?? null })
+      if (url.endsWith('/open')) { S.open = true; return json(st()) }
+      if (url.endsWith('/close')) { if (S.closeFails) return json({ detail: 'stand-in failure' }, 500); S.open = false; return json(st()) }
+      return json(st())
+    }
+    const r = await orig(u, o)
+    if (url.includes('/api/recipes/seed%3Azucchini-rice/full')) {
+      const d = await r.json()
+      Object.assign(d.source, { is_sample_data: false, original_url: 'https://www.example-recipes.com/zucchini-rice', publisher: 'Example Recipes' })
+      return json(d)
+    }
+    return r
+  }
+})()`
+const { identifier: sideMockId } = await send('Page.addScriptToEvaluateOnNewDocument', { source: SIDE_MOCK })
+const sideCalls = () => ev(`window.__side.calls.filter(c=>c.method==='POST').map(c=>c.path+' '+(c.body??''))`)
+await check('kiosk: "Cook from the original" opens the website for this recipe id only (no address sent) and the Hub moves to the left half', async () => {
+  await viewport(1024, 600); await load('?mode=kiosk#/recipe/seed%3Azucchini-rice'); await sleep(600)
+  await ev(`__t.click('Cook from the original', '.recipe-actions button')`); await sleep(900)
+  const box = await ev(`(()=>{const r=__t.q('.split-app').getBoundingClientRect(); return [Math.round(r.left), Math.round(r.width)]})()`)
+  const beyond = await ev(`__t.all('.split-app button, .split-app input, .split-app a, .split-app .gordon-quick').filter(e=>!e.closest('.gordon-quick button')).filter(e=>{const r=e.getBoundingClientRect(); return r.width>0 && r.right>513}).map(e=>e.textContent.trim().slice(0,20))`)
+  return [await ev('location.hash'), (await sideCalls()).join(), box.join(), beyond.join(), await ev(`document.querySelectorAll('.nav').length`),
+    await ev(`__t.q('.original-close').textContent.trim()`), await ev(`__t.q('.split-app .gordon.compact .badge').textContent`),
+    await ev(`__t.q('.original-source').textContent.includes('example-recipes.com/zucchini-rice') && __t.q('.original-source').textContent.includes('Example Recipes')`),
+    await ev(`(()=>{const o=__t.q('.original-screen'); return o.scrollWidth<=o.clientWidth})()`)]
+}, (v) => v[0] === '#/original/seed%3Azucchini-rice' && v[1] === '/api/side-window/open {"recipe_id":"seed:zucchini-rice"}' && v[2] === '0,512'
+  && v[3] === '' && v[4] === 0 && v[5] === 'Close website' && v[6] === 'Simulated' && v[7] === true && v[8] === true)
+await shot('31-split-left-half'); 
+await check('split view: Gordon timer runs in the left half; nothing smaller than 44 px to tap', async () => {
+  await ev(`__t.all('.split-app .gordon-quick button').find(b=>b.textContent==='Set a timer for 10 minutes').click()`); await sleep(1200)
+  const pill = await ev(`(()=>{const p=__t.q('.split-app .timer-pill'); const r=p.getBoundingClientRect(); return [p.querySelector('.timer-left').textContent, Math.round(r.right)]})()`)
+  const small = await ev(`__t.small().filter(x=>!x.startsWith('Ask Gordon'))`)
+  return [pill[0], pill[1] <= 512, small.join()]
+}, (v) => /^(10:00|9:5\d)$/.test(v[0]) && v[1] === true && v[2] === '')
+await shot('32-split-timer')
+await check('closing the website with its own × is noticed: the Hub returns to the full-width recipe and the timer keeps running', async () => {
+  await ev(`window.__side.open = false`); await sleep(2600)
+  return [await ev('location.hash'), await ev(`document.querySelectorAll('.split-app').length`), await ev(`document.querySelectorAll('.nav').length`),
+    await ev(`__t.q('.toast').textContent`), await ev(`!!__t.q('.timer-pill')`)]
+}, (v) => v[0] === '#/recipe/seed%3Azucchini-rice' && v[1] === 0 && v[2] === 1 && v[3].includes('closed') && v[4] === true)
+await check('"Close website" closes it and restores full width; a failed close still returns, with the × advice', async () => {
+  await ev(`__t.click('Cook from the original', '.recipe-actions button')`); await sleep(900)
+  await ev(`__t.click('Close website', '.original-close')`); await sleep(700)
+  const a = [await ev('location.hash'), (await sideCalls()).slice(-1)[0]]
+  await ev(`__t.click('Cook from the original', '.recipe-actions button')`); await sleep(900)
+  await ev(`window.__side.closeFails = true`); await ev(`__t.click('Close website', '.original-close')`); await sleep(700)
+  const b = [await ev('location.hash'), await ev(`__t.q('.toast').textContent`)]
+  await ev(`window.__side.closeFails = false; window.__side.open = false`)
+  await ev(`__t.all('.timer-pill button').forEach(b=>b.click())`)
+  return [...a, ...b]
+}, (v) => v[0] === '#/recipe/seed%3Azucchini-rice' && v[1] === '/api/side-window/close ' && v[2] === '#/recipe/seed%3Azucchini-rice' && v[3].includes('×'))
+await send('Page.removeScriptToEvaluateOnNewDocument', { identifier: sideMockId })
+await check('no "Cook from the original" button when the device has split-screen off, or outside the kiosk', async () => {
+  await load('?mode=kiosk#/recipe/seed%3Azucchini-rice'); await sleep(600)
+  const kioskOff = await ev(`__t.all('.recipe-actions button').some(b=>b.textContent.includes('Cook from the original'))`)
+  await viewport(1280, 720); await load('#/recipe/seed%3Azucchini-rice'); await sleep(600)
+  return [kioskOff, await ev(`__t.all('.recipe-actions button').some(b=>b.textContent.includes('Cook from the original'))`)]
+}, (v) => v[0] === false && v[1] === false)
+
 log.push('', 'LAYOUT (page = .main overflow; inner = regions that scroll inside their panel):', ...Object.entries(layout).map(([k, v]) => `  ${k}: ${JSON.stringify(v)}`))
 log.push('', 'CONSOLE / EXCEPTIONS:', ...(problems.length ? problems : ['  none']))
 log.push('', `${failures === 0 ? 'ALL CHECKS PASSED' : failures + ' CHECK(S) FAILED'} · screenshots in ${OUT}`)

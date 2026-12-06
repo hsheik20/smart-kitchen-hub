@@ -20,6 +20,7 @@ from .discovery import DiscoveryFilters
 from .assistant import (AssistantError, AssistantReply, AssistantRequest, AssistantStatus, Conversion, Gordon,
                         RateLimiter, assistant_status, convert_tool, gordon_from_env, simulated_reply)
 from .transfer import TransferInputError, plan_transfer
+from .sidewindow import SideWindow, SideWindowError, SideWindowRequest, SideWindowStatus, original_address, side_window_from_env
 from .scans import MAX_IMAGE_BYTES, ScanInputError, VisionError, VisionProvider, default_provider, run_scan
 from .camera import CameraAdapter, CameraError, camera_from_env
 from .vision_claude import ClaudeVision, recognition_status, vision_from_env
@@ -408,6 +409,56 @@ class ConvertRequest(BaseModel):
 def assistant_convert(body: ConvertRequest):
     """The deterministic converter Gordon uses, for the app's own converter (works offline)."""
     return convert_tool(body.amount, body.from_unit, body.to_unit)
+
+
+# ------------------------------------------------- split-screen cooking (ADR-050)
+_SIDE_WINDOW = side_window_from_env()
+
+
+def get_side_window() -> SideWindow:
+    """Dependency so tests can swap in a side window with a fake launcher."""
+    return _SIDE_WINDOW
+
+
+def _from_this_app(request: Request) -> None:
+    """Only the Hub's own pages may open or close the side window: a website shown in it (another
+    origin) must not be able to. Browsers send Origin on cross-site POSTs; same-origin and the
+    configured frontend origins are allowed."""
+    origin = request.headers.get("origin")
+    site = request.headers.get("sec-fetch-site")
+    same = f"{request.url.scheme}://{request.headers.get('host', '')}"
+    if site == "cross-site" or (origin is not None and origin != same and origin not in cors_origins()):
+        raise HTTPException(status_code=403, detail="Only Smart Kitchen Hub itself can open or close the website window.")
+
+
+@app.get("/api/side-window", response_model=SideWindowStatus)
+def side_window_status(side: SideWindow = Depends(get_side_window)):
+    """Whether this device can show a recipe's original page beside the Hub, and whether one is open."""
+    return side.status()
+
+
+@app.post("/api/side-window/open", response_model=SideWindowStatus)
+def side_window_open(body: SideWindowRequest, request: Request, side: SideWindow = Depends(get_side_window),
+                     registry: RecipeRegistry = Depends(get_registry)):
+    """Open a known recipe's original page on the right half (replaces any open one)."""
+    _from_this_app(request)
+    if not side.status().enabled:
+        raise HTTPException(status_code=503, detail=side.status().message)
+    recipe = _recipe_or_404(registry, body.recipe_id)
+    url = original_address(recipe)
+    if url is None:
+        raise HTTPException(status_code=409, detail="This recipe has no original web page to open.")
+    try:
+        return side.open(recipe.id, url)
+    except SideWindowError as exc:
+        raise HTTPException(status_code=exc.status, detail=exc.message) from None
+
+
+@app.post("/api/side-window/close", response_model=SideWindowStatus)
+def side_window_close(request: Request, side: SideWindow = Depends(get_side_window)):
+    """Close the website window. Never touches the kiosk window."""
+    _from_this_app(request)
+    return side.close()
 
 
 # ------------------------------------------------- built frontend (Pi kiosk, ADR-031)

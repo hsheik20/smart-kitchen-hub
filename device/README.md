@@ -151,3 +151,24 @@ Backup taken before the Dec 4 Gordon deployment (commit `d24ecc8`): `~/skh-backu
 - **To turn on AI Gordon:** the owner adds one line, `SKH_ASSISTANT=on`, to the private `~/.config/smart-kitchen-hub/ai.env` (the same file that holds `ANTHROPIC_API_KEY`), then restarts the service: `systemctl --user restart skh-backend`. The key stays on the Pi and is never sent to the browser.
 - **Optional:** `SKH_ASSISTANT_MODEL=` to use another model (default `claude-haiku-5-5`).
 - **Check:** `curl -s http://127.0.0.1:8000/api/assistant/status` should report `"real_available": true`. The first real question confirms the model is available to the key; an unavailable model shows a clear error.
+
+## Split-screen cooking, "Cook from the original" (ADR-050)
+**Status Dec 5:** implemented on the Mac, not yet deployed. The labwc rule below is still the **temporary** experiment from Dec 4: the owner decides whether it stays after the touch check.
+- **Window rule** (in `~/.config/labwc/rc.xml`, inside `<windowRules>`): the side window uses the browser profile directory `SKHOriginal`, so its app_id ends in `-SKHOriginal`.
+  ```xml
+  <windowRule identifier="chrome-*-SKHOriginal" serverDecoration="yes">
+    <action name="SnapToEdge" direction="right"/>
+    <action name="ToggleAlwaysOnTop"/>
+  </windowRule>
+  ```
+  Check the file before reloading: `python3 -c "import xml.dom.minidom as m; m.parse('$HOME/.config/labwc/rc.xml')"`. Then reload with `kill -HUP $(pgrep -x labwc)`; `labwc --reconfigure` doesn't work over SSH. XML comments must not contain two hyphens in a row.
+  Undo: `cp -p ~/.config/labwc/rc.xml.skh-backup-20261204-split ~/.config/labwc/rc.xml && kill -HUP $(pgrep -x labwc)`. Another backup, from before always-on-top was added, is `rc.xml.skh-backup-20261204-split-snap`.
+- **Turn on** (owner approval): add `Environment=SKH_SPLIT=on` to `~/.config/systemd/user/skh-backend.service.d/recipe-sources.conf`. Then run `systemctl --user daemon-reload && systemctl --user restart skh-backend`. Check that `curl -s http://127.0.0.1:8000/api/side-window` reports `"enabled": true`.
+- **Turn off:** remove that line, then daemon-reload and restart. The recipe page keeps the QR code.
+- **Browser data:** the side window has its own profile in `~/.config/skh-original` (mode 700). Cookies from recipe sites stay there, on the Pi. The kiosk's profile is separate.
+- **Touch check:**
+  1. Open a TheMealDB recipe and tap **Cook from the original**: the site opens on the right and the Hub moves to the left half.
+  2. Tap and scroll both sides. The site must stay visible.
+  3. Type a question to Gordon with the on-screen keyboard.
+  4. Close the site with **Close website**, then reopen it and close it with the **×** on its title bar. The Hub should return to full width both times.
+

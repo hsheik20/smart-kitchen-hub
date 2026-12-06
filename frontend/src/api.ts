@@ -1,5 +1,5 @@
 // Thin client for the FastAPI backend. All quantity/matching logic stays server-side.
-import type { AssistantConversion, AssistantReply, AssistantStatus, ChatTurn, Guidance, SkillLevel, SourceStatus,
+import type { AssistantConversion, AssistantReply, AssistantStatus, ChatTurn, Guidance, SideWindowStatus, SkillLevel, SourceStatus,
   DeductionApplyResponse, DeductionBatch, DeductionProposal, GroceryTransferResponse, Ingredient, InventoryItem, InventoryRecord,
   CameraStatus, MatchRequest, Recognition, RecognitionStatus, MatchResponse, Quantity, QuantityCombineResult, Recipe, ScanResult, StockStatus, UnitInfo,
 } from './types'
@@ -94,6 +94,10 @@ export const api = {
     request<AssistantReply>('/api/assistant/chat', post(body)),
   assistantConvert: (amount: string, from_unit: string, to_unit: string) =>
     request<AssistantConversion>('/api/assistant/convert', post({ amount, from_unit, to_unit })),
+  /** Split-screen cooking (ADR-050): the backend opens only a known recipe's own original page; the app never sends a URL. */
+  sideWindow: () => request<SideWindowStatus>('/api/side-window'),
+  sideWindowOpen: (recipe_id: string) => request<SideWindowStatus>('/api/side-window/open', post({ recipe_id })),
+  sideWindowClose: () => request<SideWindowStatus>('/api/side-window/close', { method: 'POST' }),
 }
 
 /** Quantities sent to the API must not carry unknown keys or empty display text. */

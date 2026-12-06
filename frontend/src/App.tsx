@@ -14,6 +14,7 @@ import { RecipesScreen } from './screens/RecipesScreen'
 import { ScanScreen } from './screens/ScanScreen'
 import { useStore } from './state'
 import { GordonScreen } from './screens/GordonScreen'
+import { OriginalScreen } from './screens/OriginalScreen'
 import { TimerBar } from './timers'
 import { isKiosk } from './kiosk'
 
@@ -31,6 +32,7 @@ function screenFor(route: Route) {
     case 'grocery': return <GroceryScreen />
     case 'review': return <ReviewScreen key={route.id} id={route.id} />
     case 'gordon': return <GordonScreen />
+    case 'original': return null      // rendered by the split layout below
   }
 }
 
@@ -70,6 +72,19 @@ export function App() {
       <span>{framed ? 'Browser view' : 'Device preview'}</span>
     </button>
   )
+
+  // Split-screen cooking (ADR-050): the original website covers the right half of the screen, so the
+  // whole Hub lays itself out in the left half, without the nav rail, until the website is closed.
+  if (route.name === 'original') {
+    return (
+      <div className="viewport split-viewport">
+        <div className="app split-app">
+          <OriginalScreen key={route.id} id={route.id} />
+          {toast && <div className="toast" role="status" aria-live="polite">{toast}</div>}
+        </div>
+      </div>
+    )
+  }
 
   const app = (
     <div className="app">

@@ -412,3 +412,5 @@ export interface AssistantReply {
   notice: string
 }
 export interface AssistantStatus { real_available: boolean; model: string | null; message: string }
+/** Split-screen cooking (ADR-050): the recipe's original page in a window on the right half. */
+export interface SideWindowStatus { enabled: boolean; open: boolean; recipe_id: string | null; url: string | null; message: string }

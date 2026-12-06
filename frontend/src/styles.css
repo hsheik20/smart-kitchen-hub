@@ -560,3 +560,31 @@ input[type="checkbox"], input[type="radio"] { width: 26px; height: 26px; flex: n
 .timer-pill .icon-btn { color: inherit; min-width: 44px; min-height: 44px; }
 .timer-left { font-variant-numeric: tabular-nums; }
 @keyframes timer-flash { 50% { opacity: .55; } }
+
+/* ---------- Split-screen cooking: "Cook from the original" (ADR-050) ----------
+   The original website is a separate window snapped to the right half (labwc rule), so the Hub uses
+   only the left half: a single column with no nav rail. */
+.split-viewport { background: var(--cream); }
+.split-app { width: 50%; min-width: 320px; position: relative; border-right: 1px solid var(--line, rgba(0,0,0,.12)); }
+.original-screen { height: 100%; overflow-y: auto; overflow-x: hidden; overscroll-behavior: contain; display: flex; flex-direction: column; gap: 8px; padding: 10px 14px 0; }
+.original-head { display: flex; align-items: flex-start; gap: 10px; }
+.original-title { flex: 1; min-width: 0; }
+.original-title .eyebrow { display: block; font-size: .72rem; letter-spacing: .08em; text-transform: uppercase; color: var(--muted, #6b6b5f); font-weight: 700; }
+.original-title h1 { font-size: 1.25rem; line-height: 1.2; margin: 2px 0 0; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }
+.original-close { flex: none; min-height: 56px; }
+.original-source { font-size: .82rem; }
+.original-source p { margin: 0 0 4px; }
+.original-source .link-text { font-weight: 600; overflow-wrap: anywhere; }
+.attribution.compact { display: flex; flex-wrap: wrap; gap: 0 10px; margin: 0; }
+.attribution.compact dt { font-weight: 700; }
+.attribution.compact dt::after { content: ":"; }
+.attribution.compact dd { margin: 0 6px 0 0; }
+.original-screen .timer-bar { position: static; padding: 0; }
+.gordon.compact { flex: 1; min-height: 0; max-width: none; gap: 6px; padding-bottom: 8px; }
+.gordon.compact .gordon-log { flex: 1; max-height: none; min-height: 110px; }
+.gordon.compact .gordon-quick { flex-wrap: nowrap; overflow-x: auto; overscroll-behavior-x: contain; padding-bottom: 2px; scrollbar-width: none; }
+.gordon.compact .gordon-quick .chip { flex: none; }
+.gordon.compact .gordon-share { min-height: 44px; font-size: .82rem; }
+.split-app .toast { position: absolute; bottom: 12px; max-width: calc(100% - 24px); }
+.original-screen > *, .gordon.compact > :not(.gordon-log) { flex-shrink: 0; }
+.original-screen > .gordon.compact { flex-shrink: 1; }

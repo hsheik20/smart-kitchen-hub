@@ -11,6 +11,7 @@ export type Route =
   | { name: 'grocery' }
   | { name: 'review'; id: string }
   | { name: 'gordon' }
+  | { name: 'original'; id: string }
 
 export function parseHash(hash: string): Route {
   const parts = hash.replace(/^#\/?/, '').split('/').filter(Boolean).map(decodeURIComponent)
@@ -22,6 +23,7 @@ export function parseHash(hash: string): Route {
     case 'gordon': return { name: 'gordon' }
     case 'review': return parts[1] ? { name: 'review', id: parts[1] } : { name: 'recipes' }
     case 'recipe': return parts[1] ? { name: 'recipe', id: parts[1] } : { name: 'recipes' }
+    case 'original': return parts[1] ? { name: 'original', id: parts[1] } : { name: 'recipes' }
     case 'cook': {
       if (!parts[1]) return { name: 'recipes' }
       const step = Number(parts[2])
@@ -37,6 +39,7 @@ export function href(route: Route): string {
     case 'recipe': return `#/recipe/${encodeURIComponent(route.id)}`
     case 'cook': return `#/cook/${encodeURIComponent(route.id)}/${route.step}`
     case 'review': return `#/review/${encodeURIComponent(route.id)}`
+    case 'original': return `#/original/${encodeURIComponent(route.id)}`
     default: return `#/${route.name}`
   }
 }

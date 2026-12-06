@@ -37,7 +37,7 @@ const UNITS = ['g', 'kg', 'oz', 'lb', 'ml', 'l', 'tsp', 'tbsp', 'cup', 'fl_oz']
 
 /** The Gordon panel: chat, quick questions, kitchen-sharing switch, and local timers/converter.
  *  Laid out as one column so it works in the left half of the screen (512 px) during split-screen cooking. */
-export function GordonPanel({ recipeId, step }: { recipeId?: string; step?: number }) {
+export function GordonPanel({ recipeId, step, compact = false }: { recipeId?: string; step?: number; compact?: boolean }) {
   const { messages, setMessages, shareKitchen, setShareKitchen } = useGordon()
   const { inventory } = useStore()
   const timers = useTimers()
@@ -75,7 +75,7 @@ export function GordonPanel({ recipeId, step }: { recipeId?: string; step?: numb
 
   const simulated = status ? !status.real_available : true
   return (
-    <section className="gordon" aria-label="Gordon, cooking assistant">
+    <section className={`gordon${compact ? ' compact' : ''}`} aria-label="Gordon, cooking assistant">
       <header className="gordon-head">
         <span className="gordon-name"><Icon name="chef" size={22} /> Gordon</span>
         <Badge tone={simulated ? 'demo' : 'olive'}>{simulated ? 'Simulated' : 'AI assistant'}</Badge>

@@ -510,3 +510,38 @@ Status: implemented on the Mac; owner review pending; not on the Pi.
 **Tests:** 35 backend tests (mocked Claude client: tools, weight↔volume refusal, kitchen data only when shared, external-recipe context, bounded tool rounds, timeouts and offline, refusals, simulated mode, rate limits, API validation and errors) and 5 walkthrough checks (512 px layout and labels, a timer across screens while offline, kitchen sharing, no stored chat text, the converter, recipe context).
 
 **Pending:** an owner-enabled live test on the Pi (`SKH_ASSISTANT=on` in `ai.env`). Gordon in the left half of split-screen cooking (SKH-36) follows the owner's touch check of the labwc experiment.
+
+
+## ADR-050 — "Cook from the original": the original page in a side window, the Hub in the left half (Dec 5, 2026)
+Status: implemented on the Mac (owner-approved Dec 4); not on the Pi. The labwc rule it relies on is still the temporary experiment, pending the owner's touch check. Gordon (ADR-049) was committed (`d24ecc8`) and deployed to the Pi on Dec 4 in simulated mode; a live AI test is pending.
+
+**Problem found on the Pi (Dec 4, read-only inspection):**
+- The kiosk window is maximized (`--start-maximized`).
+- labwc's default bindings focus *and raise* a window when it is pressed.
+- So a tap on the Hub brought the full-width kiosk over the snapped side window, and the Hub's layout stayed full width underneath it.
+- labwc 0.20.2 offers no way to resize another app's window at runtime, so the kiosk window can't be shrunk on demand.
+
+**Decisions:**
+- **Window placement (Pi config, temporary).** The narrow rule for app_id `chrome-*-SKHOriginal` keeps `SnapToEdge right` and a title bar, and adds `ToggleAlwaysOnTop`. The side window then stays above the kiosk when the Hub is tapped. The kiosk keeps its size.
+- **The Hub changes its layout instead.** `#/original/<recipe id>` renders the app in the left 50% (512 px on the 1024 px screen), with no nav rail. It shows:
+  - the title and attribution (creator, publisher, provider, licence, plus the original address as text), with a note that the page on the right is the creator's site, not part of the Hub;
+  - the running timers;
+  - a compact Gordon (chat fills the column; quick questions in a sideways-scrolling row);
+  - a large **Close website** button at the top, where the on-screen keyboard can't cover it.
+- **Opening** (`backend/app/sidewindow.py`, `POST /api/side-window/open {recipe_id}`):
+  - Only a recipe the registry knows. Its address is the one the QR code shows (`original_url`, else the provider page); sample recipes have none (409). The app never sends an address, and unknown request fields are rejected.
+  - The address must be public http(s): no credentials, never this device, `.local` or private/loopback/link-local addresses.
+  - No shell: a fixed argument list (`chromium --ozone-platform=wayland --user-data-dir=~/.config/skh-original --profile-directory=SKHOriginal --no-first-run --noerrdialogs --password-store=basic --app=<address>`).
+  - The browser gets a minimal environment (PATH, HOME, LANG, Wayland variables), so API keys in the backend's environment never reach it (tested).
+  - One side window at a time: opening another closes the first. The profile folder is private (mode 700) and stays on the device.
+  - The window runs inside the backend service, so restarting the backend also closes it. The Hub then notices and returns to full width.
+- **Closing** (`POST /api/side-window/close`):
+  - Stops only the process the backend started, or a main browser process of the same user running with exactly the side window's profile folder (left over from before a backend restart).
+  - The kiosk (default profile, no such argument) is never matched (tested with a fake process table).
+- **Noticing a close by ×.** While the split view is open the Hub checks `GET /api/side-window` every 2 seconds and returns to the full-width recipe when the window is gone. If closing from the Hub fails, the Hub still returns to full width and says to use the × on the window, so the user is never stuck in the half-width view.
+- **Only the Hub may call open/close.** Requests carrying a foreign `Origin` or `Sec-Fetch-Site: cross-site` get 403, so a website shown in the side window can't open or close windows.
+- **Off by default.** Only with `SKH_SPLIT=on`, a Chromium binary, and the desktop's Wayland socket (found the same way as `device/kiosk.sh`). The button appears only in the kiosk when the device reports it ready. Everywhere else (Mac, Render, tests) the QR code (ADR-045) remains the way to open the original.
+
+**Tests:** 46 backend tests (address rules, availability, fixed arguments and minimal environment, one window at a time, start failures, close and kill, × detection, leftover windows, kiosk never matched, API 404/409/422/503/403) and 5 walkthrough checks (left-half layout at 1024×600 with no control beyond 512 px, recipe id only sent, compact Gordon labelled simulated, a timer in the left half, × detection, Close website, failed close, no button when off or outside the kiosk).
+
+**Pending:** the owner's touch check on the Pi (both windows, the on-screen keyboard, the title-bar ×), then the owner decides whether the labwc rule becomes permanent. Enabling needs one line, `Environment=SKH_SPLIT=on`, in the service's override file (owner approval).

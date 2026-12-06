@@ -1,5 +1,6 @@
 // Full recipe view: structured data from GET /api/recipes/{id}/full plus kitchen checks.
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
+import { api } from '../api'
 import { isKiosk } from '../kiosk'
 import { SourceQrSheet } from '../components/SourceQrSheet'
 import { AskGordon } from '../components/AskGordon'
@@ -8,7 +9,7 @@ import { Badge, Banner, ErrorState, Loading, SampleBadge } from '../components/u
 import { minutesLabel } from '../format'
 import { groceryFromMatch } from '../grocery'
 import { useAddToGrocery, useGuidance, useMatches, useRecipe } from '../hooks'
-import { href } from '../router'
+import { href, navigate } from '../router'
 import { useStore } from '../state'
 import { CheckBadge, HubTip, LevelSwitch, checksFor, isScaled, shownAmount } from './recipeParts'
 
@@ -20,6 +21,23 @@ export function RecipeScreen({ id }: { id: string }) {
   const addToGrocery = useAddToGrocery()
   const recipe = useRecipe(id)
   const matches = useMatches({ applyTimeFilter: false })
+  // Split-screen cooking (ADR-050): only on the kiosk, and only when this device has it turned on.
+  const [splitReady, setSplitReady] = useState(false)
+  const [opening, setOpening] = useState(false)
+  useEffect(() => {
+    if (!isKiosk()) return
+    api.sideWindow().then((s) => setSplitReady(s.enabled)).catch(() => setSplitReady(false))
+  }, [])
+  const cookFromOriginal = async () => {
+    setOpening(true)
+    try {
+      await api.sideWindowOpen(id)
+      navigate({ name: 'original', id })
+    } catch (e) {
+      notify(e instanceof Error ? e.message : 'The website couldn’t be opened.')
+      setOpening(false)
+    }
+  }
 
   if (recipe.loading && !recipe.data) return <div className="screen-body"><Loading label="Loading recipe…" /></div>
   if (recipe.error || !recipe.data) {
@@ -36,6 +54,12 @@ export function RecipeScreen({ id }: { id: string }) {
   const checks = checksFor(r, match)
   const scaled = isScaled(match)
   const canShowSteps = r.source.instruction_display_allowed && r.steps.length > 0
+  const originalUrl = r.source.is_sample_data ? null : (r.source.original_url ?? r.source.url)
+  const splitButton = splitReady && originalUrl ? (
+    <button type="button" className={`btn ${canShowSteps ? 'btn-secondary' : 'btn-primary btn-lg'}`} onClick={cookFromOriginal} disabled={opening}>
+      <Icon name="book" size={22} /> {opening ? 'Opening…' : 'Cook from the original'}
+    </button>
+  ) : null
 
   return (
     <div className="screen-body recipe-view fit">
@@ -53,6 +77,7 @@ export function RecipeScreen({ id }: { id: string }) {
         </div>
         <div className="recipe-actions">
           <AskGordon recipeId={r.id} />
+          {splitButton}
           {canShowSteps && (
             <a className="btn btn-primary btn-lg" href={href({ name: 'cook', id: r.id, step: 1 })}>
               <Icon name="chef" size={24} /> Start guided cooking
