@@ -11,7 +11,7 @@ Portability rules (checked by tests/test_library.py):
 """
 from __future__ import annotations
 
-SCHEMA_VERSION = "1"
+SCHEMA_VERSION = "2"
 
 SCHEMA: tuple[str, ...] = (
     """CREATE TABLE IF NOT EXISTS library_meta (
@@ -42,6 +42,7 @@ SCHEMA: tuple[str, ...] = (
         license              TEXT,
         ingredient_count     INTEGER NOT NULL,
         linked_count         INTEGER NOT NULL,
+        distinctive_count    INTEGER NOT NULL DEFAULT 0,
         retrieved_at         TEXT NOT NULL,
         document             TEXT NOT NULL,
         UNIQUE (provider, provider_recipe_id)
@@ -51,6 +52,7 @@ SCHEMA: tuple[str, ...] = (
         position      INTEGER NOT NULL,
         display_name  TEXT NOT NULL,
         ingredient_id TEXT,
+        is_staple     INTEGER NOT NULL DEFAULT 0,
         PRIMARY KEY (recipe_id, position)
     )""",
     "CREATE INDEX IF NOT EXISTS recipe_ingredients_by_ingredient ON recipe_ingredients (ingredient_id, recipe_id)",
@@ -64,6 +66,15 @@ SCHEMA: tuple[str, ...] = (
     "CREATE INDEX IF NOT EXISTS recipe_tags_by_value ON recipe_tags (facet, tag_value, recipe_id)",
     "CREATE INDEX IF NOT EXISTS recipes_by_provider ON recipes (provider)",
 )
+
+# Schema upgrades, from version → statements that reach the next version. Derived rows are rebuilt after
+# any upgrade (their fingerprints are cleared), so only columns need adding; source records are untouched.
+MIGRATIONS: dict[str, tuple[str, ...]] = {
+    "1": ("ALTER TABLE recipes ADD COLUMN distinctive_count INTEGER NOT NULL DEFAULT 0",          # v2, Dec 6 (SKH-37b)
+          "ALTER TABLE recipe_ingredients ADD COLUMN is_staple INTEGER NOT NULL DEFAULT 0"),
+}
+CLEAR_DERIVED_FINGERPRINTS = "DELETE FROM library_meta WHERE meta_key LIKE ?"
+SET_SCHEMA_VERSION = "UPDATE library_meta SET meta_value = ? WHERE meta_key = ?"
 
 GET_META = "SELECT meta_value FROM library_meta WHERE meta_key = ?"
 PUT_META = ("INSERT INTO library_meta (meta_key, meta_value) VALUES (?, ?) "
@@ -89,8 +100,9 @@ DELETE_RECIPE = "DELETE FROM recipes WHERE recipe_id = ?"
 
 INSERT_RECIPE = ("INSERT INTO recipes (recipe_id, provider, provider_recipe_id, title, language, servings, total_minutes, "
                  "instructions_allowed, provider_url, original_url, license, ingredient_count, linked_count, "
-                 "retrieved_at, document) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)")
-INSERT_INGREDIENT = "INSERT INTO recipe_ingredients (recipe_id, position, display_name, ingredient_id) VALUES (?, ?, ?, ?)"
+                 "distinctive_count, retrieved_at, document) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)")
+INSERT_INGREDIENT = ("INSERT INTO recipe_ingredients (recipe_id, position, display_name, ingredient_id, is_staple) "
+                     "VALUES (?, ?, ?, ?, ?)")
 INSERT_TAG = "INSERT INTO recipe_tags (recipe_id, facet, tag_value, basis) VALUES (?, ?, ?, ?)"
 
 GET_DOCUMENT = "SELECT document FROM recipes WHERE recipe_id = ?"
@@ -102,20 +114,35 @@ _TAG_FILTER = ("EXISTS (SELECT 1 FROM recipe_tags t WHERE t.recipe_id = r.recipe
                "AND t.facet = ? AND t.tag_value = ?)")
 
 
-def candidates_sql(n_ingredients: int, n_tags: int, require_hit: bool) -> str:
-    """Candidate search: recipes of one provider with every required tag; when ingredient ids are given,
-    those using more of them first, then those with fewer other checkable ingredients; recipe id breaks ties.
-    Parameters, in order: the ingredient ids, the provider, (facet, value) per tag, the limit."""
+# Coverage group as matching.py computes it from the catalog-linked lines (ADR-038): 0 = at least half
+# checkable, 1 = some, 2 = none. Exact names in the kitchen can make a few more lines checkable at match
+# time, which can only move a recipe up, never out of the candidates it already qualified for.
+_GROUP = ("CASE WHEN r.linked_count * 2 >= r.ingredient_count THEN 0 "
+          "WHEN r.linked_count > 0 THEN 1 ELSE 2 END")
+
+
+def candidates_sql(n_ingredients: int, n_tags: int, require_hit: bool, count_staples: bool = True) -> str:
+    """Candidate search, ordered by the same first keys as matching.py so the limit never cuts off a better
+    match (SKH-37b): coverage group; cookable now (nothing checkable missing); uses 2+ of the kitchen's own
+    (non-staple) ingredients; share of checkable lines on hand (integer per-mille); most kitchen ingredients
+    used; recipe id. `count_staples`: staples the kitchen lacks count as missing ("assume pantry staples" off).
+    `require_hit`: at least one non-staple kitchen ingredient is used (as the live providers search).
+    Parameters, in order: the kitchen's ingredient ids, the provider, (facet, value) per tag, the limit."""
     where = " AND ".join(["r.provider = ?", *([_TAG_FILTER] * n_tags)])
+    needed = "r.linked_count" if count_staples else "r.distinctive_count"
     if n_ingredients == 0:
-        return f"SELECT r.recipe_id FROM recipes r WHERE {where} ORDER BY r.recipe_id LIMIT ?"
+        return f"SELECT r.recipe_id FROM recipes r WHERE {where} ORDER BY {_GROUP}, {needed}, r.recipe_id LIMIT ?"
     marks = ", ".join(["?"] * n_ingredients)
-    having = " HAVING COUNT(ri.ingredient_id) > 0" if require_hit else ""
+    own = "SUM(CASE WHEN ri.is_staple = 0 THEN 1 ELSE 0 END)"        # non-staple kitchen ingredients used
+    have = "COUNT(ri.ingredient_id)" if count_staples else own
+    missing = f"({needed} - {have})"
+    having = f" HAVING {own} > 0" if require_hit else ""
+    share = f"CASE WHEN r.linked_count = 0 THEN 0 ELSE ((r.linked_count - {missing}) * 1000) / r.linked_count END"
     return (f"SELECT r.recipe_id FROM recipes r "
             f"LEFT JOIN recipe_ingredients ri ON ri.recipe_id = r.recipe_id AND ri.ingredient_id IN ({marks}) "
-            f"WHERE {where} GROUP BY r.recipe_id, r.linked_count{having} "
-            f"ORDER BY COUNT(ri.ingredient_id) DESC, r.linked_count - COUNT(ri.ingredient_id) ASC, r.recipe_id ASC "
-            f"LIMIT ?")
+            f"WHERE {where} GROUP BY r.recipe_id, r.linked_count, r.ingredient_count, r.distinctive_count{having} "
+            f"ORDER BY {_GROUP}, CASE WHEN {missing} = 0 THEN 0 ELSE 1 END, "
+            f"CASE WHEN {own} >= 2 THEN 0 ELSE 1 END, {share} DESC, {own} DESC, r.recipe_id ASC LIMIT ?")
 
 
 def to_format_params(sql: str) -> str:
@@ -126,6 +153,7 @@ def to_format_params(sql: str) -> str:
 
 def all_statements() -> list[str]:
     """Every statement in this module (for the portability test)."""
-    fixed = [v for k, v in globals().items() if k.isupper() and isinstance(v, str) and k != "SCHEMA_VERSION"]
-    variable = [candidates_sql(n, t, h) for n in (0, 2) for t in (0, 2) for h in (True, False)]
+    fixed = [v for k, v in globals().items() if k.isupper() and isinstance(v, str) and k not in ("SCHEMA_VERSION", "_GROUP")]
+    fixed += [stmt for stmts in MIGRATIONS.values() for stmt in stmts]
+    variable = [candidates_sql(n, t, h, c) for n in (0, 2) for t in (0, 2) for h in (True, False) for c in (True, False)]
     return [*SCHEMA, *fixed, *variable]

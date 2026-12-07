@@ -718,3 +718,49 @@ Status: slice 1 implemented and tested on the Mac (owner-approved Dec 6). Not on
   - TheMealDB gives 60 candidates instead of 8, in 5–64 ms;
   - Thai browse returns 27, Breakfast 18;
   - Chicken Congee opens by the same id.
+
+## ADR-055 — Ingredient catalog 30 → 130, merged duplicate lines, and preselection in matching's order (Dec 6, 2026)
+Status: implemented and tested on the Mac (owner-approved Dec 6, SKH-37b). Not on the Pi. It extends ADR-038 (catalog and "can't check") and ADR-054 (recipe library).
+
+**Measured before** (current code, all 793 stored TheMealDB recipes):
+- 40.7% of ingredient lines linked to the catalog;
+- 7 recipes fully checkable and 321 at least half checkable.
+
+**Decisions:**
+- **100 new catalog ingredients.** These are every ingredient used by at least 10 of the 793 recipes, plus three baking basics: baking soda, bread flour and cocoa powder.
+  - The aliases rule is unchanged from ADR-041/042: an alias is a regional name, variety or colour of the *same* ingredient. Examples: cilantro and coriander, aubergine and eggplant, heavy and double cream, cornflour and cornstarch, caster sugar and sugar.
+  - Anything made from an ingredient is its own entry or stays unlinked. Chicken stock, garlic powder, coconut milk, tomato purée, chilli flakes and sesame oil are their own entries. Lemon juice, egg yolks, stock cubes and brown rice stay unlinked. None of them ever counts as its base ingredient.
+  - Ambiguous names stay unlinked:
+    - "corn flour" (cornstarch in the UK, finely ground cornmeal in the US);
+    - "plum tomatoes" (fresh or tinned);
+    - "vanilla" (extract or pod);
+    - "chili" (fresh or the spice);
+    - "tomato sauce".
+  - Different strengths stay unlinked: scotch bonnet and jalapeño versus chilli, single and whipping versus double cream, dried versus fresh mint.
+  - Meat cuts and mince map to the meat (lamb, pork), following the existing beef rule.
+  - No new entry is a staple, so the staples are still oil, salt, black pepper and water.
+  - `tests/test_catalog_expansion.py` holds the reviewed lists.
+- **"Butter" isn't a lookup bug.** When a recipe lists one ingredient twice, for example butter for frying and butter for a sauce, the second line used to be left unlinked and shown as "can't check". That accounted for 240 lines. Now the lines merge into one checked line:
+  - both names and both measures stay visible ("25g + 1 kg");
+  - the amounts are added only when both are exact and their units convert (never mass ↔ volume, never different count units);
+  - otherwise the total is unknown.
+- **Preselection follows matching's order.** Measured on the real catalog, slice 1's order ("most kitchen ingredients used") let the 60-candidate limit drop better matches: Shakshouka, the demo kitchen's #1, plus Pancakes, Yorkshire Puddings and Vegetarian Chilli.
+  - The SQL now orders by matching's first keys: coverage group, cookable now, uses 2+ kitchen ingredients, share of checkable lines on hand, most kitchen ingredients used.
+  - Staples the kitchen lacks count as missing unless "assume pantry staples" is on. The setting reaches the library through `DiscoveryFilters.assume_staples`, which isn't a filter and doesn't make the filters active.
+  - It is still portable SQL (CASE and integer arithmetic).
+  - **Schema v2** adds `recipes.distinctive_count` and `recipe_ingredients.is_staple` through `sql.MIGRATIONS`, which works on both SQLite and PostgreSQL, then rebuilds the derived rows offline.
+  - **Browse** (empty kitchen with a filter) returns the whole filter, up to 200 recipes.
+- **Sample data unchanged.** Garlic Zucchini Rice keeps its "fresh basil" garnish unlinked (owner-approved demo of "can't check", ADR-038), although basil is now in the catalog. Whether to link it is an owner question.
+- **Simulated scan.** Its unmapped example changes from "fresh basil" to "lemongrass", following the precedent in ADR-038.
+
+**Results (Mac, Dec 6):**
+- **Coverage:** linked lines 40.7% → **79.9%**; fully checkable recipes 7 → **132**; at least half checkable 321 → **757**.
+- **Preselection versus full matching**, six realistic kitchens (stir-fry, baking, chilli, Italian, soup, demo), with "assume pantry staples" on:
+  - every cookable recipe is kept;
+  - the top 20 is identical to full matching;
+  - the first 47–60 of the 60 candidates are in identical order.
+  - Before the fix, Shakshouka and others were cut off.
+- **Ranking effect:**
+  - "Cookable now" counts fall. For the demo kitchen, 53 recipes were "cookable" under full matching with the old catalog; with the new catalog only 3 are cookable among recipes that use the kitchen's own ingredients. That's because ingredients that used to be "can't check" (herbs, spices, stocks) are now known to be missing. It is more honest, not a regression.
+  - Recipes needing nothing beyond staples (Grits, Achiote Oil) rank first in an unrestricted full ranking. Like the live providers, the library never searches by staples alone, so they don't appear.
+- **Tests:** backend 861 passed; normalization (2,535 cases), storage and QR checks passed; walkthrough 71 checks passed.

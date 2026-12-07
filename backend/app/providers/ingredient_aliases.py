@@ -4,8 +4,10 @@ Shared by every external provider. Reviewed by hand and kept narrow on purpose: 
 when it is the same ingredient a cook would use interchangeably (a cut, colour or variety), never a
 product made from it. Not added to the catalog itself, so typed kitchen names and the frontend
 parity cases are unchanged. Look-alikes stay unlinked and show as "can't check": chicken stock,
-lemon juice, garlic powder, red pepper flakes, tomato puree, coconut milk, peanut butter, egg
-noodles, egg yolk, spring onion, brown rice, parmesan …
+lemon juice, egg noodles, egg yolk, brown rice … Since SKH-37b (Dec 6) several former look-alikes
+(garlic powder, red pepper flakes, tomato puree, coconut milk, peanut butter, spring onion, parmesan,
+chicken stock) are catalog ingredients of their own; they still never count as the ingredient they
+are made from.
 """
 from __future__ import annotations
 
@@ -23,6 +25,14 @@ PROVIDER_NAMES: dict[str, str] = {
     "red pepper": "bell-pepper", "green pepper": "bell-pepper", "yellow pepper": "bell-pepper",
     "semi-skimmed milk": "milk",
     "penne pasta": "pasta",
+    # TheMealDB spellings, preparation forms and cuts (Dec 6, SKH-37b, ADR-055). Same ingredient only.
+    "melted butter": "butter", "softened butter": "butter", "chopped parsley": "parsley",
+    "freshly chopped parsley": "parsley", "tinned tomatos": "canned-tomatoes", "challots": "shallot",
+    "egg plants": "eggplant", "hotsauce": "hot-sauce", "roasted peanut": "peanuts",
+    "peanut oil": "oil", "groundnut oil": "oil", "ground nut oil": "oil",
+    "new potatoes": "potato", "baby new potatoes": "potato", "jersey royal potatoes": "potato",
+    "beef brisket": "beef", "sirloin steak": "beef", "beef fillet": "beef", "beef shin": "beef",
+    "lamb loin chops": "lamb", "pork belly slices": "pork",
     # Tiny Plates canonical English names (Dec 3 trial, ADR-042)
     "chicken leg": "chicken", "chicken drumstick": "chicken", "chicken wing": "chicken",
     "chicken tenderloin": "chicken", "chicken fillet": "chicken",

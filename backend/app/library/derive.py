@@ -13,6 +13,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Callable, Optional
 
+from ..catalog import BY_ID
 from ..models import Recipe
 from ..providers.mealdb_parse import PROVIDER_ID as MEALDB, meal_to_recipe
 from .repository import DerivedIngredient, DerivedRecipe, DerivedTag, SourceRecord
@@ -83,6 +84,10 @@ def derive(record: SourceRecord) -> DerivedRecipe:
         instructions_allowed=src.instruction_display_allowed,
         provider_url=str(src.url) if src.url else None, original_url=str(src.original_url) if src.original_url else None,
         license=src.license, retrieved_at=record.retrieved_at, document=recipe.model_dump_json(),
-        ingredients=tuple(DerivedIngredient(n, i.display_name, i.ingredient_id) for n, i in enumerate(recipe.ingredients, 1)),
+        ingredients=tuple(DerivedIngredient(n, i.display_name, i.ingredient_id,
+                                            bool(i.ingredient_id and BY_ID[i.ingredient_id].is_staple))
+                          for n, i in enumerate(recipe.ingredients, 1)),
         tags=tags_for(recipe),
+        distinctive_count=sum(1 for i in recipe.ingredients
+                              if i.ingredient_id and not i.optional and not BY_ID[i.ingredient_id].is_staple),
     )

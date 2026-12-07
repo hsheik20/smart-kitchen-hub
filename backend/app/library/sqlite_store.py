@@ -34,8 +34,22 @@ class SQLiteRecipeRepository:
                 found = cur.execute(sql.GET_META, ("schema_version",)).fetchone()
                 if found is None:
                     cur.execute(sql.PUT_META, ("schema_version", sql.SCHEMA_VERSION))
-                elif found[0] != sql.SCHEMA_VERSION:
-                    raise RuntimeError(f"recipe library schema {found[0]} is not supported (expected {sql.SCHEMA_VERSION})")
+                else:
+                    self._upgrade(cur, found[0])
+
+    @staticmethod
+    def _upgrade(cur: sqlite3.Cursor, version: str) -> None:
+        """Apply sql.MIGRATIONS up to the current version, then force a rebuild of derived rows."""
+        if version == sql.SCHEMA_VERSION:
+            return
+        while version != sql.SCHEMA_VERSION:
+            if version not in sql.MIGRATIONS:
+                raise RuntimeError(f"recipe library schema {version} is not supported (expected {sql.SCHEMA_VERSION})")
+            for stmt in sql.MIGRATIONS[version]:
+                cur.execute(stmt)
+            version = str(int(version) + 1)
+        cur.execute(sql.SET_SCHEMA_VERSION, (sql.SCHEMA_VERSION, "schema_version"))
+        cur.execute(sql.CLEAR_DERIVED_FINGERPRINTS, ("derived:%",))
 
     # -------------------------------------------------------------- helpers
     class _Tx:
@@ -101,8 +115,8 @@ class SQLiteRecipeRepository:
                 cur.execute(sql.INSERT_RECIPE, (
                     r.recipe_id, r.provider, r.provider_recipe_id, r.title, r.language, r.servings, r.total_minutes,
                     1 if r.instructions_allowed else 0, r.provider_url, r.original_url, r.license,
-                    len(r.ingredients), r.linked_count, r.retrieved_at, r.document))
-                cur.executemany(sql.INSERT_INGREDIENT, [(r.recipe_id, i.position, i.display_name, i.ingredient_id)
+                    len(r.ingredients), r.linked_count, r.distinctive_count, r.retrieved_at, r.document))
+                cur.executemany(sql.INSERT_INGREDIENT, [(r.recipe_id, i.position, i.display_name, i.ingredient_id, 1 if i.is_staple else 0)
                                                         for i in r.ingredients])
                 cur.executemany(sql.INSERT_TAG, [(r.recipe_id, t.facet, t.value, t.basis) for t in r.tags])
                 n += 1
@@ -123,7 +137,7 @@ class SQLiteRecipeRepository:
         limit = max(1, min(int(query.limit), MAX_LIMIT))
         ids = sorted(set(query.ingredient_ids))
         tags = sorted(set(query.tags))
-        stmt = sql.candidates_sql(len(ids), len(tags), query.require_ingredient_hit)
+        stmt = sql.candidates_sql(len(ids), len(tags), query.require_ingredient_hit, query.count_staples)
         params: list = [*ids, query.provider]
         for facet, value in tags:
             params += [facet, value]

@@ -19,7 +19,8 @@ from .repository import CandidateQuery, LibrarySummary, RecipeRepository, SaveRe
 
 log = logging.getLogger(__name__)
 
-CANDIDATE_LIMIT = 60     # recipes handed to matching per provider and request; matching decides the final order
+CANDIDATE_LIMIT = 60     # kitchen search: recipes handed to matching per request; matching decides the final order
+BROWSE_LIMIT = 200       # empty kitchen + filter: every recipe in the filter (TheMealDB's largest category has 168)
 CACHE_SIZE = 400         # parsed recipes kept in memory
 MIN_KEEP_SHARE = 0.9     # an import that would remove more than 10% of stored recipes is refused
 
@@ -117,17 +118,22 @@ class RecipeLibrary:
         return recipe
 
     def candidates(self, provider: str, ingredient_ids: list[str], filters: Optional[DiscoveryFilters] = None,
-                   limit: int = CANDIDATE_LIMIT) -> list[Recipe]:
+                   limit: Optional[int] = None) -> list[Recipe]:
         """Stored recipes worth matching, the same contract as the live providers: recipes using the
         kitchen's distinctive (non-staple) ingredients; with an empty kitchen, the recipes in the chosen
-        filter; with neither, none. Filters are hard filters with positive membership."""
+        filter; with neither, none. Filters are hard filters with positive membership. The limit is
+        applied in matching.py's own order (see sql.candidates_sql), including `f.assume_staples`."""
         f = filters or DiscoveryFilters()
-        distinctive = tuple(sorted({i for i in ingredient_ids if i in BY_ID and not BY_ID[i].is_staple}))
+        kitchen = tuple(sorted({i for i in ingredient_ids if i in BY_ID}))
+        distinctive = [i for i in kitchen if not BY_ID[i].is_staple]
         if not distinctive and not f.active:
             return []
+        if limit is None:
+            limit = CANDIDATE_LIMIT if distinctive else BROWSE_LIMIT
         tags = tuple((facet, value) for facet, value in (("meal_type", f.meal_type), ("cuisine", f.cuisine)) if value)
-        ids = self.repo.find_candidates(CandidateQuery(provider=provider, ingredient_ids=distinctive, tags=tags,
-                                                       require_ingredient_hit=bool(distinctive), limit=limit))
+        ids = self.repo.find_candidates(CandidateQuery(provider=provider, ingredient_ids=kitchen if distinctive else (),
+                                                       tags=tags, require_ingredient_hit=bool(distinctive),
+                                                       count_staples=not f.assume_staples, limit=limit))
         return [r for i in ids if (r := self.get(i)) is not None]
 
     def _clear_cache(self) -> None:

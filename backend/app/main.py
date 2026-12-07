@@ -220,7 +220,7 @@ def inventory_stock_status(request: StockStatusRequest):
 
 @app.get("/api/ingredients", response_model=list[Ingredient])
 def ingredients():
-    """Ingredient catalog (small, fixed list covering the sample recipes)."""
+    """Ingredient catalog: a fixed, reviewed list (130 items since SKH-37b, ADR-055)."""
     return sorted(INGREDIENTS, key=lambda i: i.name)
 
 
@@ -230,8 +230,9 @@ def match(request: MatchRequest, registry: RecipeRegistry = Depends(get_registry
         resolved = resolve_inventory(request.inventory)
         # What's actually in the kitchen (not items marked out) decides what online sources search for.
         ingredient_ids = sorted(i for i, rec in resolved.by_ingredient_id.items() if rec.availability != "out")
-        filters = DiscoveryFilters(meal_type=request.meal_type, cuisine=request.cuisine)
-        recipes, sources = registry.candidates(ingredient_ids, filters if filters.active else None)
+        filters = DiscoveryFilters(meal_type=request.meal_type, cuisine=request.cuisine, assume_staples=request.assume_staples)
+        # Passed only when it carries something (filters, or staples assumed), as before for other sources.
+        recipes, sources = registry.candidates(ingredient_ids, filters if filters.active or filters.assume_staples else None)
         return match_recipes(recipes, request).model_copy(update={"sources": sources})
     except InventoryInputError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from None

@@ -407,3 +407,76 @@ def test_match_endpoint_ranks_stored_recipes_cookable_first(lib):
         assert client.get("/api/recipes/themealdb:100/full").json()["title"] == "Chicken Rice"
     finally:
         app.dependency_overrides.clear()
+
+
+# ---------------------------------------------------------------- SKH-37b: preselection follows matching's order
+def _many(prefix: str, n: int, ingredients: list[str]):
+    return [meal(f"{prefix}{k:02d}", f"Busy {prefix}{k}", ingredients) for k in range(n)]
+
+
+@pytest.mark.parametrize("assume_staples", [False, True])
+def test_limit_never_cuts_off_a_cookable_recipe(tmp_path, assume_staples):
+    # 70 recipes use four kitchen ingredients but also need two the kitchen lacks; one recipe uses only three
+    # but needs nothing else. Ordering by "most kitchen ingredients used" (slice 1) would cut it off at 60.
+    busy = _many("3", 70, ["Chicken", "Rice", "Onion", "Garlic", "Lime", "Ginger"])
+    cookable = meal("200", "Simple Egg Rice", ["Eggs", "Rice", "Onion", "Salt"])
+    library = RecipeLibrary(SQLiteRecipeRepository(tmp_path / "busy.sqlite3"))
+    library.import_records("themealdb", records(busy + [cookable]), complete=True)
+    kitchen = ["chicken", "rice", "onion", "garlic", "egg"] + ([] if assume_staples else ["salt"])
+    got = ids(library.candidates("themealdb", kitchen, DiscoveryFilters(assume_staples=assume_staples), limit=60))
+    assert got[0] == "themealdb:200" and len(got) == 60
+
+
+def test_missing_staples_count_when_staples_are_not_assumed(tmp_path):
+    a = meal("300", "Needs salt", ["Chicken", "Rice", "Salt"])           # staple the kitchen lacks
+    b = meal("301", "No staples", ["Chicken", "Rice", "Lime"])           # distinctive item the kitchen lacks
+    library = RecipeLibrary(SQLiteRecipeRepository(tmp_path / "s.sqlite3"))
+    library.import_records("themealdb", records([a, b]), complete=True)
+    assumed = ids(library.candidates("themealdb", ["chicken", "rice"], DiscoveryFilters(assume_staples=True)))
+    assert assumed[0] == "themealdb:300"            # salt assumed on hand: cookable
+    counted = ids(library.candidates("themealdb", ["chicken", "rice"], DiscoveryFilters(assume_staples=False)))
+    assert set(counted) == {"themealdb:300", "themealdb:301"}   # both miss one checkable line; neither dropped
+
+
+def test_staples_alone_never_qualify_a_recipe(lib):
+    assert lib.candidates("themealdb", ["salt", "oil", "water"], DiscoveryFilters(assume_staples=False)) == []
+
+
+def test_browse_returns_the_whole_filter(tmp_path):
+    desserts = [meal(f"4{k:02d}", f"Dessert {k}", ["Sugar", "Flour"], category="Dessert") for k in range(80)]
+    library = RecipeLibrary(SQLiteRecipeRepository(tmp_path / "d.sqlite3"))
+    library.import_records("themealdb", records(desserts), complete=True)
+    assert len(library.candidates("themealdb", [], DiscoveryFilters(meal_type="dessert"))) == 80
+
+
+# ---------------------------------------------------------------- schema upgrade v1 → v2
+V1_RECIPES = """CREATE TABLE recipes (recipe_id TEXT PRIMARY KEY, provider TEXT NOT NULL, provider_recipe_id TEXT NOT NULL,
+    title TEXT NOT NULL, language TEXT, servings INTEGER, total_minutes INTEGER, instructions_allowed INTEGER NOT NULL,
+    provider_url TEXT, original_url TEXT, license TEXT, ingredient_count INTEGER NOT NULL, linked_count INTEGER NOT NULL,
+    retrieved_at TEXT NOT NULL, document TEXT NOT NULL, UNIQUE (provider, provider_recipe_id))"""
+V1_INGREDIENTS = """CREATE TABLE recipe_ingredients (recipe_id TEXT NOT NULL, position INTEGER NOT NULL,
+    display_name TEXT NOT NULL, ingredient_id TEXT, PRIMARY KEY (recipe_id, position))"""
+
+
+def test_version_1_library_upgrades_in_place_and_rebuilds(tmp_path):
+    import sqlite3
+    path = tmp_path / "v1.sqlite3"
+    con = sqlite3.connect(path)
+    con.execute("CREATE TABLE library_meta (meta_key TEXT PRIMARY KEY, meta_value TEXT NOT NULL)")
+    con.execute("INSERT INTO library_meta VALUES ('schema_version', '1'), ('derived:themealdb', 'old')")
+    con.execute("CREATE TABLE source_records (provider TEXT NOT NULL, provider_recipe_id TEXT NOT NULL, payload TEXT NOT NULL, "
+                "content_hash TEXT NOT NULL, retrieved_at TEXT NOT NULL, PRIMARY KEY (provider, provider_recipe_id))")
+    con.execute(V1_RECIPES)
+    con.execute(V1_INGREDIENTS)
+    for r in records():
+        con.execute("INSERT INTO source_records VALUES (?, ?, ?, ?, ?)",
+                    (r.provider, r.provider_recipe_id, r.payload, r.content_hash, r.retrieved_at))
+    con.commit()
+    con.close()
+    library = RecipeLibrary(SQLiteRecipeRepository(path))
+    assert library.repo.derived_fingerprint("themealdb") is None      # upgrade forces a rebuild
+    library.ensure_current()
+    assert library.summary("themealdb").recipes == 6
+    assert ids(library.candidates("themealdb", ["chicken", "rice", "spinach"]))[0] == "themealdb:101"
+    con = sqlite3.connect(path)
+    assert con.execute("SELECT meta_value FROM library_meta WHERE meta_key = 'schema_version'").fetchone()[0] == "2"

@@ -32,8 +32,9 @@ def status(m, name):
 
 
 # ------------------------------------------------------------------ catalog
-def test_catalog_has_about_thirty_ingredients_with_unique_ids():
-    assert 28 <= len(INGREDIENTS) <= 50 and len(BY_ID) == len(INGREDIENTS)
+def test_catalog_size_and_unique_ids():
+    # ~30 since M4.2; 130 since SKH-37b (Dec 6, ADR-055).
+    assert 120 <= len(INGREDIENTS) <= 150 and len(BY_ID) == len(INGREDIENTS)
 
 
 def test_requested_aliases_map():
@@ -46,7 +47,7 @@ def test_plural_fallback_only_maps_exact_singulars():
     assert lookup_id("bananas") == "banana" and lookup_id("tomatoes") == "tomato" and lookup_id("bell peppers") == "bell-pepper"
     assert lookup_id("navel oranges") == "orange" and lookup_id("Apples") == "apple"
     # never fuzzy or partial: ambiguous, unknown, or "-ss" words stay unmapped
-    for text in ["pepper", "tofu", "glass", "hummus", "fish sauce", "orange juice", "s", ""]:
+    for text in ["pepper", "tofu", "glass", "hummus", "tamarind paste", "orange juice", "s", ""]:
         assert lookup_id(text) is None, text
 
 
@@ -75,20 +76,20 @@ def test_seed_recipes_are_fully_checkable_so_their_order_is_unchanged():
 
 
 # ------------------------------------------------------------------ some unmapped
-MIXED = recipe("mixed", [("chicken", "chicken breast"), ("rice", "white rice"), (None, "fish sauce"), (None, "lemongrass")])
+MIXED = recipe("mixed", [("chicken", "chicken breast"), ("rice", "white rice"), (None, "tamarind paste"), (None, "lemongrass")])
 
 
 def test_unmapped_lines_are_cant_check_not_missing():
     m = run(MIXED, [inv("chicken breast")])
-    assert status(m, "fish sauce") == "cant_check" and status(m, "lemongrass") == "cant_check"
-    assert m.missing == ["white rice"] and m.cant_check == ["fish sauce", "lemongrass"]
-    assert "fish sauce" not in m.missing and "lemongrass" not in m.missing
+    assert status(m, "tamarind paste") == "cant_check" and status(m, "lemongrass") == "cant_check"
+    assert m.missing == ["white rice"] and m.cant_check == ["tamarind paste", "lemongrass"]
+    assert "tamarind paste" not in m.missing and "lemongrass" not in m.missing
 
 
 def test_percentage_and_counts_use_checkable_lines_only():
     m = run(MIXED, [inv("chicken breast")])
     assert (m.required_count, m.checkable_count, m.match_pct) == (4, 2, 50)       # 1 of 2 checkable, not 1 of 4
-    assert "Can't check 2 of 4 (not in the ingredient catalog): fish sauce, lemongrass" in m.rank_reasons
+    assert "Can't check 2 of 4 (not in the ingredient catalog): tamarind paste, lemongrass" in m.rank_reasons
     full = run(MIXED, [inv("chicken breast"), inv("rice")])
     assert full.match_pct == 100 and full.missing == []
     assert full.rank_reasons[0] == "All checkable ingredients on hand"            # not "all required"
@@ -101,11 +102,11 @@ def test_cant_check_lines_never_reach_grocery_or_shortage_lists():
 
 
 def test_exact_name_inventory_item_makes_an_unmapped_line_checkable():
-    m = run(MIXED, [inv("Fish  Sauce")])
-    assert status(m, "fish sauce") == "have_unknown_amount" and m.cant_check == ["lemongrass"]
+    m = run(MIXED, [inv("Tamarind  Paste")])
+    assert status(m, "tamarind paste") == "have_unknown_amount" and m.cant_check == ["lemongrass"]
     assert (m.checkable_count, m.match_pct) == (3, 33)
-    out = run(MIXED, [inv("fish sauce", availability="out")])
-    assert status(out, "fish sauce") == "missing"                                  # known to be out → genuinely missing
+    out = run(MIXED, [inv("tamarind paste", availability="out")])
+    assert status(out, "tamarind paste") == "missing"                                  # known to be out → genuinely missing
 
 
 def test_optional_unmapped_line_is_shown_but_not_counted():
@@ -116,7 +117,7 @@ def test_optional_unmapped_line_is_shown_but_not_counted():
 
 
 # ------------------------------------------------------------------ zero checkable
-NONE_CHECKABLE = recipe("none-checkable", [(None, "fish sauce"), (None, "lemongrass"), (None, "galangal")])
+NONE_CHECKABLE = recipe("none-checkable", [(None, "tamarind paste"), (None, "lemongrass"), (None, "galangal")])
 
 
 def test_zero_checkable_has_no_percentage_and_nothing_missing():
@@ -135,7 +136,7 @@ def test_coverage_groups():
 
 def test_low_coverage_cannot_outrank_a_well_checked_recipe():
     well = recipe("well-checked", [("chicken", "chicken"), ("rice", "rice"), ("zucchini", "zucchini"), ("onion", "onion"), ("garlic", "garlic")])
-    low = recipe("low-coverage", [("chicken", "chicken"), (None, "fish sauce"), (None, "lemongrass"), (None, "galangal")])
+    low = recipe("low-coverage", [("chicken", "chicken"), (None, "tamarind paste"), (None, "lemongrass"), (None, "galangal")])
     resp = match_recipes([NONE_CHECKABLE, low, well], MatchRequest.model_validate(
         {"inventory": [{"display_name": n, "quantity": {"accuracy": "unknown"}} for n in ["chicken", "rice", "zucchini", "onion"]]}))
     by_id = {m.recipe_id: m for m in resp.matches}
@@ -158,7 +159,9 @@ ZUCCHINI_RICE = RECIPES_BY_ID["zucchini-rice"]
 
 def test_basil_is_an_optional_uncatalogued_garnish_with_no_invented_amount():
     basil = next(i for i in ZUCCHINI_RICE.ingredients if i.display_name == "fresh basil")
-    assert basil.ingredient_id is None and basil.optional is True and lookup_id("fresh basil") is None
+    # The sample recipe keeps this line deliberately unlinked (owner, Dec 3) even though basil joined the
+    # catalog in SKH-37b (Dec 6), so the recipe still demonstrates "can't check".
+    assert basil.ingredient_id is None and basil.optional is True and lookup_id("fresh basil") == "basil"
     assert basil.quantity.amount is None and basil.quantity.accuracy.value == "unknown"
     assert "torn basil if using" in ZUCCHINI_RICE.steps[-1].text
 

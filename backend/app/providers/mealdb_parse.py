@@ -3,6 +3,7 @@
 Everything here is deterministic and conservative:
 - an ingredient links to the catalog only through the catalog's own lookup or the short reviewed
   table below; anything else stays unlinked and shows as "can't check" (never guessed);
+- a catalog ingredient listed twice becomes one line with both measures (`merge_lines`);
 - a measure becomes an amount only when it is a plain number with an optional known unit;
   everything else ("Pinch", "1 (12 oz.)", "3 sprigs") keeps its text with the amount unknown;
 - TheMealDB has no servings, times or ratings, so those stay None.
@@ -19,6 +20,7 @@ from .ingredient_aliases import PROVIDER_NAMES
 from .source_policy import SourcePolicy, domain_of
 from ..discovery import cuisines_for_area, meal_types_for_category
 from ..models import MAX_AMOUNT, Quantity, Recipe, RecipeIngredient, RecipeSource, RecipeStep
+from ..quantities import amount_in, clean, combine_accuracy, comparable, is_known
 
 PROVIDER_ID = "themealdb"
 PROVIDER_NAME = "TheMealDB"
@@ -116,6 +118,26 @@ def map_ingredient(name: str) -> Optional[str]:
     return lookup_id(key) or MEALDB_NAMES.get(key)
 
 
+def _measure_text(q: Quantity) -> str:
+    return q.display_text or "amount not given"
+
+
+def merge_lines(first: RecipeIngredient, name: str, quantity: Quantity) -> RecipeIngredient:
+    """One recipe line for a catalog ingredient the provider listed twice. Both names and both measures
+    stay visible. The amounts are added only when both are known and their units convert exactly (same
+    dimension, never mass↔volume); otherwise the total is unknown. Nothing is estimated."""
+    names = first.display_name if clean_text(name) == clean_text(first.display_name) else f"{first.display_name} and {name}"
+    text = f"{_measure_text(first.quantity)} + {_measure_text(quantity)}"[:80]
+    total = None
+    if is_known(first.quantity) and is_known(quantity) and comparable(first.quantity, quantity):
+        amount = clean(first.quantity.amount + amount_in(quantity, first.quantity.unit))   # type: ignore[operator,arg-type]
+        if amount <= MAX_AMOUNT:
+            total = Quantity(amount=amount, unit=first.quantity.unit,
+                             accuracy=combine_accuracy(first.quantity.accuracy, quantity.accuracy), display_text=text)
+    return first.model_copy(update={"display_name": names[:80], "preparation": None,
+                                    "quantity": total or Quantity.unknown(text)})
+
+
 def split_instructions(text: Optional[str]) -> list[str]:
     """One step per non-empty line, dropping "STEP 1" header lines and leading "2." numbering."""
     steps = []
@@ -154,19 +176,22 @@ def meal_to_recipe(meal: dict[str, Any], retrieved_at: Optional[datetime] = None
         raise ValueError("meal without a valid id or title")
 
     ingredients: list[RecipeIngredient] = []
-    used_ids: set[str] = set()
+    by_id: dict[str, int] = {}
     for n in range(1, 21):
         name = " ".join(str(meal.get(f"strIngredient{n}") or "").split())
         if not name:
             continue
         quantity, prep = parse_measure(meal.get(f"strMeasure{n}"))
         ingredient_id = map_ingredient(name)
-        if ingredient_id in used_ids:
-            # A recipe may list one catalog ingredient twice ("Garlic" and "Minced Garlic"). The first
-            # line is checked; later ones are left unlinked rather than merged by guessing.
-            ingredient_id = None
+        if ingredient_id in by_id:
+            # The same catalog ingredient listed twice ("Butter" for frying and "Butter" for the sauce,
+            # SKH-37b): one checked line that keeps both measures (merge_lines), instead of a second line
+            # shown as "can't check". Amounts are added only when both are exact and convertible.
+            i = by_id[ingredient_id]
+            ingredients[i] = merge_lines(ingredients[i], name, quantity)
+            continue
         if ingredient_id:
-            used_ids.add(ingredient_id)
+            by_id[ingredient_id] = len(ingredients)
         ingredients.append(RecipeIngredient(ingredient_id=ingredient_id, display_name=name[:80],   # provider's wording
                                             quantity=quantity, preparation=prep))
     if not ingredients:

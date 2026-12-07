@@ -2,16 +2,15 @@
 
 Recipes stored on the device so discovery can search a provider's whole catalog, including offline. Decision record: ADR-054. Backlog: SKH-37a.
 
-**Status (Dec 6, 2026):** slice 1 is implemented and tested on the Mac. It is **not on the Pi**. It stores TheMealDB's full catalog (793 recipes) in SQLite.
+**Status (Dec 6, 2026):** slices 1 and 2 are implemented and tested on the Mac. They are **not on the Pi**. Slice 1 stores TheMealDB's full catalog (793 recipes) in SQLite. Slice 2 (ADR-055) adds a 130-ingredient catalog, schema version 2, and a preselection that follows matching's order.
 
 Planned next slices:
-- **Slice 2:** a bigger ingredient catalog for matching.
 - **Slice 3:** separate meal-occasion, cuisine and dish-category filters.
 
 ## What it changes
 | | Before (live TheMealDB, ADR-041) | With the library |
 |---|---|---|
-| Recipes considered per search | At most 8 (4 ingredient searches, 8 lookups) | All 793 stored recipes, of which the best 60 are passed to matching |
+| Recipes considered per search | At most 8 (4 ingredient searches, 8 lookups) | All 793 stored recipes. The best 60, in matching's own order, are passed to matching; with an empty kitchen and a filter, the whole filter (up to 200) |
 | Cuisine or meal-type browse, empty kitchen | Live category or area lists | The same filters, answered from storage |
 | Offline | Only sample recipes, plus recipes cached in memory | Every stored recipe: discovery, recipe page, guided cooking |
 | Recipe ids | `themealdb:52956` | Unchanged |
@@ -34,14 +33,25 @@ provider.py           StoredFirstProvider: library first, live provider as fallb
 
 How a search flows: discovery calls `RecipeRegistry.candidates()`, then `StoredFirstProvider`, then `RecipeLibrary.candidates()`, then `RecipeRepository.find_candidates()`. That returns ids, which are loaded as `Recipe` objects, and `matching.py` ranks them. The database only preselects candidates. It never decides the final order.
 
-## Schema (version 1)
+## Schema (version 2)
 | Table | Key | Purpose |
 |---|---|---|
 | `library_meta` | `meta_key` | `schema_version`; `derived:<provider>`, a fingerprint of the rules the derived rows were built with |
 | `source_records` | `(provider, provider_recipe_id)` | The provider's record unchanged (`payload` JSON text), plus `content_hash` and `retrieved_at`. The source of truth |
-| `recipes` | `recipe_id` (`provider:id`), unique `(provider, provider_recipe_id)` | Derived canonical recipe. `document` is the full `Recipe` JSON (see DATA_MODELS.md); the other columns are search and listing copies: title, language, servings, total minutes, `instructions_allowed`, provider and original URLs, licence, ingredient count, linked count |
-| `recipe_ingredients` | `(recipe_id, position)` | Display name and catalog `ingredient_id` (NULL means "can't check"; never guessed). Indexed by `ingredient_id` |
+| `recipes` | `recipe_id` (`provider:id`), unique `(provider, provider_recipe_id)` | Derived canonical recipe. `document` is the full `Recipe` JSON (see DATA_MODELS.md); the other columns are search and listing copies: title, language, servings, total minutes, `instructions_allowed`, provider and original URLs, licence, ingredient count, linked count, `distinctive_count` (linked non-staple lines, v2) |
+| `recipe_ingredients` | `(recipe_id, position)` | Display name, catalog `ingredient_id` (NULL means "can't check"; never guessed) and `is_staple` (v2). Indexed by `ingredient_id` |
 | `recipe_tags` | `(recipe_id, facet, tag_value)` | `facet` is `meal_type` or `cuisine` (slice 3 adds `occasion` and `dish`). `basis` is `provider` (the provider's own classification) or `rule` (a documented rule). No tag means unknown |
+
+**Upgrades:** `sql.MIGRATIONS` maps a schema version to the portable statements that reach the next one (v1 → v2: two `ALTER TABLE … ADD COLUMN … DEFAULT 0`). After an upgrade, derived rows are rebuilt offline; source records are never touched.
+
+**Candidate order:** the database preselects in matching's own first keys, so the limit can't drop a better match:
+1. coverage group;
+2. cookable now (staples count unless "assume pantry staples" is on);
+3. uses 2+ kitchen ingredients;
+4. share of checkable lines on hand;
+5. most kitchen ingredients used.
+
+Checked against full matching on 6 kitchens (ADR-055).
 
 **Types:**
 - Only `TEXT` and `INTEGER` are used.

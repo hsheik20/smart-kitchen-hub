@@ -72,6 +72,8 @@ class Ingredient(BaseModel):
     default_unit: str | None = None
     is_staple: bool = False       # salt, oil, water — see open question on match %
 ```
+**Size (Dec 6, SKH-37b, ADR-055):** 130 ingredients. Aliases are only regional names, varieties or colours of the same ingredient; the reviewed match / never-match lists are in `backend/tests/test_catalog_expansion.py`.
+
 Normalization (lowercase, collapse whitespace, alias lookup) maps any text to an `id` deterministically. Unmapped text is kept as a free-text name and flagged; it is never silently dropped. *(Dec 3, ADR-038: 30 ingredients; one plural fallback that maps only when the singular is exactly a known name or alias.)*
 
 ## 3. Recipes

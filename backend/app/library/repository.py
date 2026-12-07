@@ -36,6 +36,7 @@ class DerivedIngredient:
     position: int
     display_name: str
     ingredient_id: Optional[str]   # catalog id, or None ("can't check"); never guessed
+    is_staple: bool = False        # a pantry staple in the catalog (oil, salt, pepper, water)
 
 
 @dataclass(frozen=True)
@@ -64,6 +65,7 @@ class DerivedRecipe:
     document: str
     ingredients: tuple[DerivedIngredient, ...] = ()
     tags: tuple[DerivedTag, ...] = ()
+    distinctive_count: int = 0     # linked ingredients that aren't pantry staples (never assumed on hand)
 
     @property
     def linked_count(self) -> int:
@@ -75,15 +77,17 @@ class CandidateQuery:
     """Which stored recipes are worth matching. Hard filters only; the final, cookable-first order is
     decided by matching.py, never by the database.
 
-    - `ingredient_ids`: the kitchen's distinctive catalog ids. Recipes using more of them come first,
-      then recipes with fewer other checkable ingredients.
-    - `require_ingredient_hit`: leave out recipes that use none of `ingredient_ids`.
+    - `ingredient_ids`: the kitchen's catalog ids (staples included). The order follows matching.py's
+      first keys: enough checkable lines, nothing missing, kitchen ingredients used, share on hand.
+    - `require_ingredient_hit`: leave out recipes that use none of the kitchen's non-staple ingredients.
+    - `count_staples`: staples the kitchen lacks count as missing ("assume pantry staples" is off).
     - `tags`: (facet, value) pairs a recipe must all have (positive membership: an unknown tag never matches).
     """
     provider: str
     ingredient_ids: tuple[str, ...] = ()
     tags: tuple[tuple[str, str], ...] = ()
     require_ingredient_hit: bool = True
+    count_staples: bool = True
     limit: int = 60
 
 

@@ -35,7 +35,7 @@ def meal(meal_id: str, title: str, lines: list[tuple[str, str]], **extra) -> dic
 
 MEALS = {
     "52001": meal("52001", "Chicken and rice", [("Chicken Breasts", "2"), ("Rice", "1 cup"), ("Olive Oil", "2 tbs"),
-                                                 ("Chicken Stock", "500ml"), ("Salt", "Pinch")]),
+                                                 ("Lemon Juice", "500ml"), ("Salt", "Pinch")]),
     "52002": meal("52002", "Chicken soup", [("Chicken", "400g"), ("Carrots", "2 chopped"), ("Thyme", "3 sprigs")]),
     "52003": meal("52003", "Rice pudding", [("Rice", "100g"), ("Milk", "1 litre"), ("Sugar", "50g")]),
 }
@@ -108,11 +108,17 @@ def test_map_ingredient_links_known_names(name, expected):
     assert map_ingredient(name) == expected
 
 
-@pytest.mark.parametrize("name", ["Chicken Stock", "Lemon Juice", "Garlic Powder", "Red Pepper Flakes", "Tomato Puree",
-                                  "Coconut Milk", "Peanut Butter", "Egg Noodles", "Onion Salt", "Brown Rice",
-                                  "Self-raising Flour", "Thyme", "Parmesan Cheese", "Chicken Stock Cube"])
-def test_map_ingredient_leaves_look_alikes_unlinked(name):
-    assert map_ingredient(name) is None
+# Look-alikes never count as the ingredient they're made from. Since SKH-37b (Dec 6) some are catalog
+# ingredients of their own (second value); the rest stay unlinked ("can't check").
+@pytest.mark.parametrize("name,own,never", [
+    ("Chicken Stock", "chicken-stock", "chicken"), ("Lemon Juice", None, "lemon"), ("Garlic Powder", "garlic-powder", "garlic"),
+    ("Red Pepper Flakes", "chilli-flakes", "bell-pepper"), ("Tomato Puree", "tomato-puree", "tomato"),
+    ("Coconut Milk", "coconut-milk", "milk"), ("Peanut Butter", None, "butter"), ("Egg Noodles", None, "egg"),
+    ("Onion Salt", None, "onion"), ("Brown Rice", None, "rice"), ("Self-raising Flour", "self-raising-flour", "flour"),
+    ("Thyme", "thyme", None), ("Parmesan Cheese", "parmesan", "cheese"), ("Chicken Stock Cube", None, "chicken-stock"),
+])
+def test_map_ingredient_never_links_look_alikes_to_their_base(name, own, never):
+    assert map_ingredient(name) == own and map_ingredient(name) != never
 
 
 def test_split_instructions_drops_headers_and_numbering():
@@ -133,15 +139,32 @@ def test_meal_to_recipe_keeps_unknowns_unknown_and_attributes_the_source():
     assert s.instruction_display_allowed and "TheMealDB" in s.license_note
     by_name = {i.display_name: i for i in r.ingredients}
     assert by_name["Chicken Breasts"].ingredient_id == "chicken"
-    assert by_name["Chicken Stock"].ingredient_id is None          # can't check, never "chicken"
+    assert by_name["Lemon Juice"].ingredient_id is None            # can't check, never "lemon"
     assert by_name["Salt"].quantity.accuracy.value == "unknown" and by_name["Salt"].quantity.display_text == "Pinch"
     assert [st.text for st in r.steps] == ["Heat the oil.", "Cook the chicken.", "Serve."]
     assert r.tags == ["Chicken", "British", "Easy", "Dinner"]
 
 
-def test_duplicate_catalog_lines_stay_separate_and_unlinked():
+def test_duplicate_catalog_lines_merge_into_one_checked_line_without_inventing_a_total():
+    # SKH-37b: was "second line left unlinked" (shown as can't check). Units that don't convert: total unknown.
     r = meal_to_recipe(meal("52009", "Garlic twice", [("Garlic", "2 cloves"), ("Minced Garlic", "1 tsp")]))
-    assert [(i.display_name, i.ingredient_id) for i in r.ingredients] == [("Garlic", "garlic"), ("Minced Garlic", None)]
+    assert [(i.display_name, i.ingredient_id) for i in r.ingredients] == [("Garlic and Minced Garlic", "garlic")]
+    q = r.ingredients[0].quantity
+    assert q.amount is None and q.accuracy.value == "unknown" and q.display_text == "2 cloves + 1 tsp"
+
+
+def test_duplicate_lines_with_convertible_units_are_added_exactly():
+    r = meal_to_recipe(meal("52010", "Butter twice", [("Butter", "25g"), ("Butter", "1 kg"), ("Sugar", "100g")]))
+    butter = r.ingredients[0]
+    assert (butter.display_name, butter.ingredient_id) == ("Butter", "butter")
+    assert (butter.quantity.amount, butter.quantity.unit, butter.quantity.accuracy.value) == (Decimal("1025"), "g", "exact")
+    assert butter.quantity.display_text == "25g + 1 kg" and [i.display_name for i in r.ingredients] == ["Butter", "Sugar"]
+
+
+def test_duplicate_lines_never_add_mass_to_volume():
+    r = meal_to_recipe(meal("52011", "Mixed units", [("Butter", "50g"), ("Melted Butter", "2 tbsp")]))
+    q = r.ingredients[0].quantity
+    assert r.ingredients[0].display_name == "Butter and Melted Butter" and q.amount is None and q.display_text == "50g + 2 tbsp"
 
 
 @pytest.mark.parametrize("bad", [{"idMeal": "../etc"}, {"idMeal": ""}, {"strMeal": ""}])
@@ -293,7 +316,7 @@ def test_match_mixes_sources_with_cant_check_and_status(client_with):
     m = {x["recipe_id"]: x for x in body["matches"]}
     stock = m["themealdb:52001"]
     assert stock["source_name"] == "TheMealDB" and stock["servings"] is None and stock["rating"] is None
-    assert "Chicken Stock" in stock["cant_check"]
+    assert "Lemon Juice" in stock["cant_check"]
     checks = {c["display_name"]: c["status"] for c in stock["checks"]}
     assert checks["Chicken Breasts"] == "have_incompatible_unit"   # 2 (each) vs 500 g: not compared
     assert checks["Salt"] == "assumed_staple"

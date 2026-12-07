@@ -58,7 +58,7 @@ POLLO = recipe("pollo-arroz", "Arroz con pollo", [
     line("rice", 2, "dl", original="2 dl de arroz"),
     line("onion", 1, original="1 cebolla"),
     line("garlic", 2, "clove", top=3, original="2-3 dientes de ajo"),
-    line("saffron", 1, "pinch", original="1 pizca de azafrán"),
+    line("annatto", 1, "pinch", original="1 pizca de achiote"),   # not in the catalog
     line("salt", original="sal"),
 ])
 SOLO_ARROZ = recipe("arroz-blanco", "Arroz blanco", [line("rice", 200, "g"), line("water", 4, "dl")],
@@ -179,7 +179,7 @@ def test_allowlisted_recipe_maps_with_full_attribution_and_no_images():
     assert by["chicken breast"].ingredient_id == "chicken" and by["chicken breast"].original_text == "500 g de pechuga de pollo"
     assert (by["rice"].quantity.amount, by["rice"].quantity.unit, by["rice"].quantity.display_text) == (Decimal(200), "ml", "2 dl")
     assert by["garlic"].quantity.amount is None and by["garlic"].quantity.display_text == "2–3 clove"
-    assert by["saffron"].ingredient_id is None                                          # can't check
+    assert by["annatto"].ingredient_id is None                                          # can't check
     assert by["salt"].quantity.accuracy.value == "unknown"
     assert [st.text for st in r.steps] == ["Cortamos el pollo en dados.", "Salteamos todo junto."]
     assert r.steps[0].timer_seconds == 300 and r.steps[1].timer_seconds is None
@@ -399,7 +399,7 @@ def test_match_and_full_recipe_through_the_api(client_with):
     assert sources["tinyplates"]["state"] == "ok" and sources["tinyplates"]["recipe_count"] == 3
     m = {x["recipe_id"]: x for x in body["matches"]}
     pollo = m["tinyplates:pollo-arroz"]
-    assert pollo["source_name"] == "Tiny Plates" and pollo["servings"] == 4 and "saffron" in pollo["cant_check"]
+    assert pollo["source_name"] == "Tiny Plates" and pollo["servings"] == 4 and "annatto" in pollo["cant_check"]
     checks = {c["display_name"]: c["status"] for c in pollo["checks"]}
     assert checks["chicken breast"] == "have_enough"                    # 500 g needed (×scale) vs 500 g
     full = client.get("/api/recipes/tinyplates%3Apollo-arroz/full").json()

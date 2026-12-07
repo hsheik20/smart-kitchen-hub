@@ -304,7 +304,7 @@ await check('photo: preview + simulated suggestions in Selected (unmapped kept)'
   await setFile(GOOD)
   return [await ev(`__t.q('.photo-frame img').naturalWidth`), await ev(`__t.q('.sim-results').textContent`),
     await ev(`__t.all('.chip-list li').map(li=>li.textContent.replace(/\\s+/g,' ').trim())`)]
-}, (v) => v[0] === 1 && v[1].includes('SIMULATED RESULTS') && v[2].join('|') === 'chickendemo|zucchinidemo|ricedemo|fresh basildemonot in catalog')
+}, (v) => v[0] === 1 && v[1].includes('SIMULATED RESULTS') && v[2].join('|') === 'chickendemo|zucchinidemo|ricedemo|lemongrassdemonot in catalog')
 await shot('19-photo-scan'); await measure('photo-scan')
 await check('touch targets ≥44px on photo scan', () => ev('__t.small()'), (v) => v.length === 0)
 await check('photo: correct suggestions (remove zucchini, add onion), set amounts, save', async () => {
@@ -318,7 +318,7 @@ await check('photo: correct suggestions (remove zucchini, add onion), set amount
   await shot('20-photo-verify'); await measure('photo-verify')
   await ev(`__t.click('Save','.action-bar button')`); await sleep(300)
   const raw = await ev(`localStorage.getItem('skh.state')`)
-  return [badges, await ev(`__t.inv('chicken')`), await ev(`__t.inv('onion')`), await ev(`__t.inv('fresh basil')`), zucchiniBefore === await ev(`__t.inv('zucchini')`) && riceBefore === await ev(`__t.inv('rice')`) && !riceBefore.startsWith('unknown'),
+  return [badges, await ev(`__t.inv('chicken')`), await ev(`__t.inv('onion')`), await ev(`__t.inv('lemongrass')`), zucchiniBefore === await ev(`__t.inv('zucchini')`) && riceBefore === await ev(`__t.inv('rice')`) && !riceBefore.startsWith('unknown'),
     /blob:|data:image|scan-test/.test(raw), await ev(`__t.q('.scan-saved').textContent`)]
 }, (v) => v[0] === 3 && v[1] === '300 g exact' && v[2] === 'unknown unknown' && v[3] === 'unknown unknown' && v[4] === true && v[5] === false && v[6].includes('simulated'))
 await viewport(1280, 720)

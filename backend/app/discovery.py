@@ -80,6 +80,9 @@ class DiscoveryFilters:
     """What the user narrowed discovery to. Hard filters: recipes outside them are left out."""
     meal_type: Optional[str] = None
     cuisine: Optional[str] = None
+    # Not a filter: how matching will treat pantry staples, so a source that preselects candidates (the
+    # recipe library, ADR-054) can order them as matching will. Doesn't make the filters "active".
+    assume_staples: bool = False
 
     @property
     def active(self) -> bool:
