@@ -40,8 +40,53 @@ A dated record of verified work only; nothing unperformed is claimed. Hours are 
 | Dec 6 (split screen on) | **`SKH_SPLIT=on` set temporarily for the owner's touch test** (backup `recipe-sources.conf.bak-20261206-presplit`). Check over SSH: the website window launched by the backend service opened on the desktop and snapped to the right half; closing it through the backend left the kiosk running (same process); a request from another site got 403; a sample recipe got 409. | Claude Code | Owner touch test pending. The labwc rule is still temporary. |
 | Dec 6 (phone scan) | **Scan with phone implemented on the Mac (SKH-40, ADR-052), owner-approved design.**<ul><li>Separate listener on port 8001 (off by default) with only the phone page and one upload per single-use, 10-minute, 192-bit code; main API still local-only; private networks only; no codes, photos or ingredient names in logs.</li><li>Interrupted or rejected uploads release the code; only a valid photo uses it.</li><li>Kiosk sheet with QR code, steps, countdown and Cancel; the result goes into the existing confirmation list (nothing saved until the user does).</li></ul> | Claude Code: design, implementation, tests | 661 backend tests (54 new). Walkthrough: 69 checks with phone scan on (6 new, using a second phone-sized tab); 63 with it off (section skipped, nothing else changed); build, normalization, storage and QR checks pass. Not deployed. |
 | Dec 6 (split fixes) | **Touch test found a questionnaire in the website window; fixed (ADR-053).**<ul><li>Chicken Congee's listed source (`sueandgambo.com`) had become a parked domain. It was re-registered in Nov 2024 and redirects through a domain-parking router to an age/gender survey; there was nothing legitimate to dismiss. BBC Good Food showed a consent wall, and two other source links had moved.</li><li>TheMealDB recipes now open TheMealDB's own page, labelled as such, with the original source kept in the attribution; other providers are unchanged.</li><li>"Close and choose another recipe" added; "Close website" still returns to the recipe.</li></ul> | Claude Code: read-only investigation (no interaction with the site), implementation, tests | 667 backend tests (6 new); walkthrough 71 checks (2 new; phone scan on); build, normalization, storage and QR checks pass. |
-| Dec 6 (recipe library) | **Owner reprioritized Week 5: recipe coverage before Gordon's voice.** Read-only assessment first: TheMealDB lists about 793 recipes but live discovery considers at most 8 per search; only 41% of its ingredient lines link to the 30-ingredient catalog. Spoonacular and Edamam forbid storing recipe data; RecipeNLG-style datasets are scraped content; Wikibooks Cookbook is CC BY-SA. Owner chose SQLite now with a PostgreSQL path later. **Slice 1 implemented on the Mac (SKH-37a, ADR-054):** repository interface, portable SQL, raw records with automatic offline rebuild, `python -m app.library sync themealdb`, stored-first provider with live fallback. Real sync stored 793 recipes (8.5 MB, none rejected). Backend 740 passed (73 new); frontend build passed. Not deployed; not committed. |
-| Dec 6 (catalog) | **Slice 1 committed (`a1b4a3a`, owner-approved). Slice 2 on the Mac (SKH-37b, ADR-055).** Catalog 30 → 130 (every ingredient in 10+ of 793 TheMealDB recipes plus three baking basics), reviewed match / never-match lists. "Butter" was not a lookup bug: duplicate lines were left unlinked (240 lines); they now merge with both measures, totals only when exactly convertible. Checkable lines 41% → 80%; fully checkable recipes 7 → 132. **The ranking check found the 60-candidate limit cutting off better matches** (Shakshouka, Pancakes, Vegetarian Chilli). Fixed by ordering candidates like matching, including the staples setting (schema v2 with a portable upgrade). Now the top 20 is identical to full matching in 6 kitchens with staples assumed; no cookable recipe is dropped either way. Backend 861 passed; normalization 2,535 cases; walkthrough 71 passed. Not committed; not deployed. |
+| Dec 6 (recipe library) | **Owner reprioritized Week 5: recipe coverage before Gordon's voice.** Read-only assessment first: TheMealDB lists about 793 recipes but live discovery considers at most 8 per search; only 41% of its ingredient lines link to the 30-ingredient catalog. Spoonacular and Edamam forbid storing recipe data; RecipeNLG-style datasets are scraped content; Wikibooks Cookbook is CC BY-SA. Owner chose SQLite now with a PostgreSQL path later. **Slice 1 implemented on the Mac (SKH-37a, ADR-054):** repository interface, portable SQL, raw records with automatic offline rebuild, `python -m app.library sync themealdb`, stored-first provider with live fallback. Real sync stored 793 recipes (8.5 MB, none rejected) | Claude Code: read-only provider and database research (official pricing and terms pages), read-only catalog count through TheMealDB's API, design, implementation, tests | Backend 740 passed (73 new); frontend build passed. Committed `a1b4a3a`; not deployed. |
+| Dec 6 (catalog) | **Slice 1 committed (`a1b4a3a`, owner-approved). Slice 2 on the Mac (SKH-37b, ADR-055).** Catalog 30 → 130 (every ingredient in 10+ of 793 TheMealDB recipes plus three baking basics), reviewed match / never-match lists. "Butter" was not a lookup bug: duplicate lines were left unlinked (240 lines); they now merge with both measures, totals only when exactly convertible. Checkable lines 41% → 80%; fully checkable recipes 7 → 132. **The ranking check found the 60-candidate limit cutting off better matches** (Shakshouka, Pancakes, Vegetarian Chilli). Fixed by ordering candidates like matching, including the staples setting (schema v2 with a portable upgrade). Now the top 20 is identical to full matching in 6 kitchens with staples assumed; no cookable recipe is dropped either way | Claude Code: frequency analysis of unlinked names, catalog review, before/after ranking evaluation scripts, implementation, tests | Backend 861 passed; normalization 2,535 cases; walkthrough 71 passed. Committed `80b971c`; not deployed. |
+| Dec 6 (filters) | **Slice 3 on the Mac (SKH-37c, ADR-056), owner-approved rules.** `classify.py` gives every recipe occasion, cuisine and dish tags, each with its source (provider field or a named title rule). TheMealDB's free-form tags were rejected for occasions after a check showed cookies and cheesecake tagged "Breakfast". Cuisine now also uses `strCountry` (190 meals had no area); 8 cuisines added from TheMealDB's own countries. Three filter groups in the UI; the recipe page shows "Listed under …" with sources. Measured on 793 recipes: lunch and dinner 474, breakfast 21, snack 3, occasion unknown 297; dish unknown 48. Found and fixed: an evaluation-script mismatch (staples setting), and browse capped at 200 of 474 (now 500) | Claude Code: dry runs of the title rules on all 793 titles, implementation, tests, UI | Backend 901 passed; walkthrough 72 passed; normalization, storage and QR passed; ranking check identical with both staples settings. Committed `09cbc32`; not deployed. |
+| Dec 6 (wrap-up) | Week 4 close-out: Step 2 committed (`80b971c`), Step 3 (`09cbc32`) and the records; ROADMAP close-out, README statuses and this summary updated. Reviewed every change since the last push for credentials, private addresses, database files, backups and temporary files: none found. Nothing new deployed; the Pi's configuration was left unchanged (checked read-only). | Claude Code: final checks, secret review, documentation, commits, push | Backend 901 passed; frontend build passed; normalization (2,535 cases), storage and QR checks passed; walkthrough 72 passed (phone scan on), no console errors. Step 2 tested on its own before committing: 861 passed. |
+
+
+## Week 4 summary (Nov 30 – Dec 6)
+No development took place Nov 30 – Dec 2. The work below was done Dec 3–6.
+
+**Finished and on the Raspberry Pi:**
+- Real AI ingredient recognition, behind a labelled switch (simulated by default).
+- A recipe source registry with separate creator, publisher and provider attribution.
+- A 30-ingredient catalog with "can't check" for unknown ingredients.
+- Live TheMealDB recipes, with offline fallback to the sample recipes.
+- QR links to the original recipe.
+- Top 5 / Top 10 with explained ranking.
+- Beginner / Experienced guidance.
+- Meal-type and cuisine filters.
+- Gordon, the cooking assistant: live AI, deterministic unit conversions, local timers, and no estimated densities.
+- Split-screen "Cook from the original", touch-verified Dec 6.
+- Scan with phone: deployed, real-phone test pending.
+
+**Finished on the Mac, committed, not on the Pi:**
+- The recipe library: TheMealDB's full catalog of 793 recipes in SQLite, searchable offline, behind a storage interface that can move to PostgreSQL.
+- A 130-ingredient catalog: checkable ingredient lines 41% → 80%.
+- Separate meal, cuisine and dish filters, where every tag shows its source.
+
+**Still open:**
+- The real-phone test, then the hotspot test.
+- The M4.6 offline rehearsal.
+- Making the temporary Pi settings permanent, or removing them.
+- Deploying the recipe library.
+- Wikibooks baking recipes.
+- Gordon's voice.
+- The camera hardware fault.
+
+**Open owner questions (Dec 6):**
+- Should Snack also use TheMealDB's own label?
+- Should the sample recipe's basil be linked?
+- Should the 130-tile scan list be grouped by category?
+- Should more cuisines be added?
+
+**AI use this week:**
+- Claude Code did the implementation, tests, deployment over SSH, diagnosis and documentation.
+- Claude (Haiku) runs inside the product for recognition and for Gordon.
+- The owner made every product and scope decision, ran the touch tests, and handled the API keys and `sudo` steps.
+- Where AI output was checked against something external, the checks were: official terms and pricing pages; the live TheMealDB API (read-only); before-and-after measurements on the real catalog; and the Pi itself.
 
 ## Evaluation
 Physical test results are in [docs/evaluation/ai-recognition-log.md](../evaluation/ai-recognition-log.md).

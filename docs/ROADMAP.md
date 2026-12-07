@@ -50,6 +50,39 @@ Scheduled total (before Nov 29): 11 h of milestones + 1 h contingency = 12 h. **
 
 Week 5 (5 h) is reserved for the Dec 7 presentation and portfolio — no feature work.
 
+## Week 4 close-out (Dec 6, 2026)
+**State of the Raspberry Pi** (checked read-only, Dec 6). The Pi runs commit `b13dc72`: the 30-ingredient catalog, no recipe library, and the ADR-048 meal-type filters.
+- **Running:** the backend service is active and the kiosk is running.
+- **Settings:**
+  - TheMealDB is on.
+  - Gordon uses real AI (`claude-haiku-5-5`).
+  - `SKH_SPLIT=on` and `SKH_PHONE_SCAN=on` are **temporary**, and so is the labwc always-on-top rule.
+
+**Week 4 milestone status:**
+- **Done and verified by touch on the Pi:**
+  - M4.1 (real AI recognition), M4.1a (provider registry), M4.2 (catalog and "can't check"), M4.3 (TheMealDB);
+  - M4.5d split-screen "Cook from the original", with the owner's five touch checks on Dec 6.
+- **Deployed to the Pi, touch check not recorded:**
+  - M4.4 Top 5 / Top 10;
+  - M4.5 skill guidance;
+  - M4.5b meal-type and cuisine filters.
+- **Deployed and verified live, not by touch:**
+  - M4.5c Gordon. AI mode, conversions and the refusal to estimate densities were checked over SSH (ADR-051).
+- **Deployed, test pending:**
+  - M4.5e Scan with phone. Port 8001 was checked to serve only the phone page and the upload, but the real-phone test on home Wi-Fi, and then on the hotspot, has not been done.
+- **Not done:**
+  - M4.6, the offline rehearsal on the Pi;
+  - the second-provider research (SKH-31) was done only as a read-only assessment (Dec 6), with no provider rows filled in.
+- **Disabled:** M4.3b Tiny Plates (owner decision, Dec 4).
+- **Camera:** a hardware fault on both CAM ports (Dec 5). Choose a photo and Scan with phone are the alternatives.
+
+**Recipe library (owner reprioritization, Dec 6), committed but Mac only, not on the Pi:**
+- **SKH-37a** (ADR-054): TheMealDB's full catalog in SQLite behind a portable storage interface.
+- **SKH-37b** (ADR-055): a 130-ingredient catalog, and candidate selection in matching's order.
+- **SKH-37c** (ADR-056): separate meal, cuisine and dish filters, each tag with its source.
+
+**Week 5 (owner, Dec 6):** recipe coverage comes before Gordon's voice and UI polish. The stretch goal is baking recipes through Wikibooks (CC BY-SA), plus a review of the baking websites the owner identified. Deploying the library to the Pi needs a backup and owner approval first.
+
 ## Hybrid recipe model (owner decision Dec 3, ADR-043) — after Stage 1 and M4.4–M4.6
 - **Permitted recipes** keep full in-app display and guided cooking: the sample recipes, allowlisted publishers (docs/SOURCE_RIGHTS.md), and TheMealDB on its current basis.
 - **Other publishers** become link-only:
