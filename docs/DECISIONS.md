@@ -670,3 +670,51 @@ Status: implemented on the Mac (owner-approved Dec 6). This changes one choice i
 - 2 walkthrough checks: the left pane's wording and attribution, and the new button.
 
 **Not changed:** the labwc rule (still temporary) and the QR code's address.
+
+## ADR-054 — Recipe library: TheMealDB's full catalog in SQLite behind a portable repository (Dec 6, 2026)
+Status: slice 1 implemented and tested on the Mac (owner-approved Dec 6). Not on the Pi. This changes one point of ADR-041 (on-disk storage) and implements the "local library" part of SKH-37.
+
+**Context:**
+- Live TheMealDB discovery considers at most 8 recipes per search (ADR-041), out of about 793 that TheMealDB lists (counted Dec 6).
+- The owner wants a much larger catalog searched, SQLite now, and a hosted PostgreSQL database (Supabase or Neon) possible later, without rewriting discovery, filtering, matching or ranking.
+
+**Decisions:**
+- **Layers.** Importing, derivation and persistence are separate; see docs/RECIPE_LIBRARY.md.
+  - Importers only fetch and return raw `SourceRecord`s.
+  - `derive.py` turns them into canonical `Recipe`s and flat rows using the existing parser.
+  - A `RecipeRepository` interface does persistence. `SQLiteRecipeRepository` is the only implementation and the only module that imports sqlite3.
+- **Portable SQL.** All statements live in `sql.py` and use only constructs SQLite and PostgreSQL share. Tests reject FTS5, JSON functions, `INSERT OR`, PRAGMA and ROWID, and check that placeholders translate.
+  - No full-text search yet: discovery searches by catalog ingredient id and tags, not free text.
+- **Stable ids.** The ids stay `provider:provider_recipe_id`, the same as the live providers, so links, cook progress, Gordon and split screen are unaffected.
+- **Raw records kept.** The provider's records are stored unchanged, and derived rows are rebuilt automatically, offline, whenever the matching or tag rules change (a fingerprint of those files). Slices 2 and 3 therefore need no new download.
+- **Stored first, live fallback.** `StoredFirstProvider` wraps the live provider under the same id:
+  - when the library has that provider's recipes, discovery searches all of them, and the database preselects at most 60, ordered by kitchen ingredients used and then by fewer other checkable ingredients;
+  - `matching.py` still decides the cookable-first order;
+  - a recipe that isn't stored is fetched live;
+  - an empty library behaves exactly as before.
+- **Filters stay hard filters with positive membership** (ADR-048). Tags carry a `basis` (`provider` today). A recipe with no classification has no tag and never matches a filter.
+- **Storage rights.**
+  - TheMealDB's terms (read Dec 6; last updated 01/07/2025) allow copying API content: "You can scrape, copy and modify any content returned from the API, as long as you use the official end points." So the catalog may be stored on disk, which **replaces ADR-041's "cached in memory only, never stored on disk"**.
+  - The file stays on the device: it is git-ignored and never redistributed. Only official API endpoints are called, one request every 0.5 s.
+  - Tiny Plates is refused, because its terms ask for limited caching.
+- **Safe updates.**
+  - Invalid records are rejected before saving, and an empty download changes nothing.
+  - Removals happen only after a complete download that keeps at least 90% of the library.
+  - An unreadable database is skipped, so the app starts with live sources.
+- **Off by default.** It needs `SKH_RECIPE_LIBRARY` (an absolute `.sqlite3` path), so tests, CI and Render are unchanged.
+
+**Alternatives considered:**
+- **A hosted database now (Supabase or Neon):** rejected for now. It adds a network dependency and a secret, Supabase's free projects pause after about a week idle, and there's no multi-device need yet. The migration path is documented instead.
+- **FTS5:** not needed yet, and it would tie us to SQLite.
+
+**Verification (Mac, Dec 6):**
+- Backend: 740 passed, 73 of them new in `test_library.py`.
+- A real sync stored 793 recipes:
+  - 790 came from the letter search;
+  - 3 were found only through the category lists: titles starting with "15-", "Æ" or a space;
+  - none was rejected;
+  - the file is 8.5 MB.
+- Through the API with the library on, `/api/recipes/match`:
+  - TheMealDB gives 60 candidates instead of 8, in 5–64 ms;
+  - Thai browse returns 27, Breakfast 18;
+  - Chicken Congee opens by the same id.

@@ -309,6 +309,8 @@ Rules:
 ## 7. Storage plan (P1)
 SQLite tables: `ingredients`, `recipes` (canonical JSON document + indexed columns), `inventory_items`, `inventory_transactions`, `grocery_items`, `scan_sessions` (no images). Database file lives under `backend/data/` and is git-ignored.
 
+**Recipes: implemented on the Mac (Dec 6, ADR-054).** The recipe library stores `source_records` (raw provider JSON) and derived `recipes` (the canonical `Recipe` above as a JSON `document`, plus search columns), `recipe_ingredients` and `recipe_tags`. The file location is set by `SKH_RECIPE_LIBRARY` (outside the repository, git-ignored). The `Recipe` schema itself is unchanged. Schema and PostgreSQL migration: [RECIPE_LIBRARY.md](RECIPE_LIBRARY.md). Inventory, grocery and scans still live in browser storage.
+
 ## 8. Migration from the current code
 | Current (`RecipeResult` / `data.py`) | Target |
 |---|---|

@@ -88,3 +88,21 @@ def parse_recipe_sources(raw: str | None) -> list[str]:
 
 def recipe_sources() -> list[str]:
     return parse_recipe_sources(os.environ.get("SKH_RECIPE_SOURCES"))
+
+
+def parse_library_path(raw: str | None) -> Path | None:
+    """Parse SKH_RECIPE_LIBRARY (ADR-054): the recipe library's SQLite file. Empty/unset → no library
+    (tests, CI, Render). It must be an absolute path ending in .sqlite3 (after expanding ~), so a typo
+    can't write a database somewhere unexpected. Comes from the operator's environment, never a request."""
+    if raw is None or not raw.strip():
+        return None
+    path = Path(raw.strip()).expanduser()
+    if not path.is_absolute() or path.suffix != ".sqlite3":
+        raise ValueError(f"SKH_RECIPE_LIBRARY {raw.strip()!r} must be an absolute path ending in .sqlite3")
+    if path.exists() and not path.is_file():
+        raise ValueError(f"SKH_RECIPE_LIBRARY {raw.strip()!r} is not a file")
+    return path
+
+
+def library_path() -> Path | None:
+    return parse_library_path(os.environ.get("SKH_RECIPE_LIBRARY"))

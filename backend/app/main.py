@@ -18,6 +18,7 @@ from .inventory import InventoryInputError, resolve_inventory
 from .matching import match_recipes
 from .guidance import Guidance, guidance_for
 from .discovery import DiscoveryFilters
+from .library import StoredFirstProvider, library_from_env
 from .assistant import (AssistantError, AssistantReply, AssistantRequest, AssistantStatus, Conversion, Gordon,
                         RateLimiter, assistant_status, convert_tool, gordon_from_env, simulated_reply)
 from .transfer import TransferInputError, plan_transfer
@@ -66,8 +67,19 @@ app = FastAPI(title="Smart Kitchen Hub API", version="0.2.0", lifespan=_lifespan
 # online sources (TheMealDB, M4.3, ADR-041) are turned on with SKH_RECIPE_SOURCES and may fail
 # without breaking the others. Unset = sample recipes only (tests, CI, Render). Tiny Plates (M4.3b,
 # ADR-042) also needs TINYPLATES_API_KEY and shows only allowlisted publishers.
+# The recipe library (ADR-054, SKH_RECIPE_LIBRARY) answers first for providers whose data may be stored
+# (TheMealDB); a recipe that isn't stored, or an empty library, falls back to the live provider.
 _ONLINE = {"themealdb": TheMealDBProvider, "tinyplates": TinyPlatesProvider}
-_REGISTRY = RecipeRegistry([SeedProvider(), *(_ONLINE[s]() for s in recipe_sources())])
+_STORABLE = {"themealdb"}
+_LIBRARY = library_from_env()
+
+
+def _source(name: str):
+    live = _ONLINE[name]()
+    return StoredFirstProvider(live, _LIBRARY) if _LIBRARY is not None and name in _STORABLE else live
+
+
+_REGISTRY = RecipeRegistry([SeedProvider(), *(_source(s) for s in recipe_sources())])
 
 
 def get_registry() -> RecipeRegistry:
