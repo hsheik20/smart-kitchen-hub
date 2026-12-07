@@ -30,16 +30,31 @@ for _cat, _mt in CATEGORY_MEAL_TYPE.items():
 
 # Our cuisine → (label, TheMealDB country filter values in query order, is a regional group).
 # Groups list their members; a member country may belong to a group and its own chip (Italy).
+# Dec 6 (SKH-37c, ADR-056): eight more, chosen from the countries TheMealDB actually lists; the two
+# owner-approved groups (Mediterranean, Middle Eastern) are unchanged.
 CUISINES: dict[str, tuple[str, list[str], bool]] = {
     "american": ("American", ["United States"], False),
-    "italian": ("Italian", ["Italy"], False),
-    "indian": ("Indian", ["India"], False),
-    "mexican": ("Mexican", ["Mexico"], False),
+    "british": ("British", ["United Kingdom"], False),
     "chinese": ("Chinese", ["China"], False),
+    "french": ("French", ["France"], False),
+    "greek": ("Greek", ["Greece"], False),
+    "indian": ("Indian", ["India"], False),
+    "italian": ("Italian", ["Italy"], False),
     "japanese": ("Japanese", ["Japan"], False),
+    "mexican": ("Mexican", ["Mexico"], False),
+    "spanish": ("Spanish", ["Spain"], False),
     "thai": ("Thai", ["Thailand"], False),
+    "turkish": ("Turkish", ["Turkey"], False),
+    "vietnamese": ("Vietnamese", ["Vietnam"], False),
+    # Larger groups are ordered by TheMealDB's recipe count (Dec 6): live browsing queries only the first
+    # MAX_CUISINE_QUERIES; membership (and the recipe library) uses the whole list.
+    "caribbean": ("Caribbean", ["Jamaica", "Dominica", "Cayman Islands", "Barbados", "Cuba", "Aruba",
+                                "Antigua and Barbuda", "Bahamas"], True),
+    "latin-american": ("Latin American", ["Colombia", "Brazil", "Argentina", "Venezuela", "Uruguay", "Chile",
+                                          "Costa Rica", "Mexico", "Cuba"], True),
     "mediterranean": ("Mediterranean", ["Spain", "Turkey", "Italy", "Greece", "Tunisia", "Morocco"], True),
     "middle-eastern": ("Middle Eastern", ["Turkey", "Saudi Arabia", "Egypt", "Syria"], True),
+    "southeast-asian": ("Southeast Asian", ["Thailand", "Vietnam", "Cambodia", "Malaysia", "Philippines", "Laos"], True),
 }
 MAX_CUISINE_QUERIES = 6
 
@@ -47,7 +62,12 @@ MAX_CUISINE_QUERIES = 6
 _ADJECTIVE = {"United States": "American", "Italy": "Italian", "India": "Indian", "Mexico": "Mexican",
               "China": "Chinese", "Japan": "Japanese", "Thailand": "Thai", "Spain": "Spanish", "Turkey": "Turkish",
               "Greece": "Greek", "Tunisia": "Tunisian", "Morocco": "Moroccan", "Saudi Arabia": "Saudi Arabian",
-              "Egypt": "Egyptian", "Syria": "Syrian"}
+              "Egypt": "Egyptian", "Syria": "Syrian", "United Kingdom": "British", "France": "French",
+              "Vietnam": "Vietnamese", "Jamaica": "Jamaican", "Barbados": "Barbadian", "Cayman Islands": "Caymanian",
+              "Cuba": "Cuban", "Aruba": "Aruban", "Antigua and Barbuda": "Antiguan", "Bahamas": "Bahamian",
+              "Colombia": "Colombian", "Brazil": "Brazilian", "Argentina": "Argentinian", "Venezuela": "Venezuelan",
+              "Uruguay": "Uruguayan", "Chile": "Chilean", "Costa Rica": "Costa Rican", "Cambodia": "Cambodian",
+              "Malaysia": "Malaysian", "Philippines": "Filipino", "Laos": "Laotian"}
 
 
 def cuisines_for_area(area: Optional[str]) -> list[str]:
@@ -63,6 +83,12 @@ def cuisines_for_area(area: Optional[str]) -> list[str]:
     return out
 
 
+def cuisines_for(area: Optional[str], country: Optional[str] = None) -> list[str]:
+    """Cuisine ids from the provider's own area and country fields (TheMealDB fills `strCountry` for every
+    meal, including the 190 without `strArea`, checked Dec 6). Both are provider metadata; nothing is inferred."""
+    return list(dict.fromkeys(cuisines_for_area(area) + cuisines_for_area(country)))
+
+
 def meal_types_for_category(category: Optional[str]) -> list[str]:
     mt = CATEGORY_MEAL_TYPE.get((category or "").strip())
     return [mt] if mt else []
@@ -72,18 +98,28 @@ def area_matches(area: Optional[str], cuisine: str) -> bool:
     return cuisine in cuisines_for_area(area)
 
 
+# Meal occasions and dish categories (Dec 6, SKH-37c, ADR-056). How recipes get them: classify.py.
+OCCASIONS: dict[str, str] = {"breakfast": "Breakfast", "lunch": "Lunch", "dinner": "Dinner", "snack": "Snack"}
+DISHES: dict[str, str] = {
+    "pasta": "Pasta", "noodles": "Noodles", "rice": "Rice", "soup": "Soup", "salad": "Salad", "curry": "Curry",
+    "chicken": "Chicken", "beef": "Beef", "lamb": "Lamb", "pork": "Pork", "seafood": "Seafood",
+    "vegetarian": "Vegetarian", "vegan": "Vegan", "dessert": "Dessert", "side": "Sides", "starter": "Starters",
+}
+
 from dataclasses import dataclass  # noqa: E402
 
 
 @dataclass(frozen=True)
 class DiscoveryFilters:
     """What the user narrowed discovery to. Hard filters: recipes outside them are left out."""
-    meal_type: Optional[str] = None
+    meal_type: Optional[str] = None     # ADR-048, kept for older clients
     cuisine: Optional[str] = None
+    occasion: Optional[str] = None      # ADR-056
+    dish: Optional[str] = None
     # Not a filter: how matching will treat pantry staples, so a source that preselects candidates (the
     # recipe library, ADR-054) can order them as matching will. Doesn't make the filters "active".
     assume_staples: bool = False
 
     @property
     def active(self) -> bool:
-        return bool(self.meal_type or self.cuisine)
+        return bool(self.meal_type or self.cuisine or self.occasion or self.dish)

@@ -311,6 +311,8 @@ Rules:
 ## 7. Storage plan (P1)
 SQLite tables: `ingredients`, `recipes` (canonical JSON document + indexed columns), `inventory_items`, `inventory_transactions`, `grocery_items`, `scan_sessions` (no images). Database file lives under `backend/data/` and is git-ignored.
 
+**Recipe classification (Dec 6, ADR-056).** `Recipe` also carries `occasions` (breakfast, lunch, dinner, snack), `dishes` (pasta, noodles, rice, soup, salad, curry, chicken, beef, lamb, pork, seafood, vegetarian, vegan, dessert, side, starter) and `classifications`: a list of `RecipeTag {facet: occasion|cuisine|dish, value, basis: provider|rule, detail}`, so each tag says where it came from. Unknown means no tag. `MatchRequest` takes `occasion` and `dish` as hard filters; `meal_type` (ADR-048) is still accepted.
+
 **Recipes: implemented on the Mac (Dec 6, ADR-054).** The recipe library stores `source_records` (raw provider JSON) and derived `recipes` (the canonical `Recipe` above as a JSON `document`, plus search columns), `recipe_ingredients` and `recipe_tags`. The file location is set by `SKH_RECIPE_LIBRARY` (outside the repository, git-ignored). The `Recipe` schema itself is unchanged. Schema and PostgreSQL migration: [RECIPE_LIBRARY.md](RECIPE_LIBRARY.md). Inventory, grocery and scans still live in browser storage.
 
 ## 8. Migration from the current code

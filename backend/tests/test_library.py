@@ -183,7 +183,8 @@ def test_record_id_must_match_payload(tmp_path):
 def test_tags_come_only_from_the_provider(lib):
     rows = {r.recipe_id: r for r in (derive.derive(x) for x in records())}
     assert {(t.facet, t.value, t.basis) for t in rows["themealdb:103"].tags} == {
-        ("meal_type", "main", "provider"), ("cuisine", "mexican", "provider")}
+        ("meal_type", "main", "provider"), ("cuisine", "mexican", "provider"), ("cuisine", "latin-american", "provider"),
+        ("dish", "beef", "provider"), ("occasion", "lunch", "rule"), ("occasion", "dinner", "rule")}   # ADR-056
     assert rows["themealdb:104"].tags == ()   # Miscellaneous / Unknown: no tag, nothing guessed
 
 
@@ -480,3 +481,20 @@ def test_version_1_library_upgrades_in_place_and_rebuilds(tmp_path):
     assert ids(library.candidates("themealdb", ["chicken", "rice", "spinach"]))[0] == "themealdb:101"
     con = sqlite3.connect(path)
     assert con.execute("SELECT meta_value FROM library_meta WHERE meta_key = 'schema_version'").fetchone()[0] == "2"
+
+
+# ---------------------------------------------------------------- SKH-37c: occasion and dish filters from storage
+def test_occasion_and_dish_filters_answer_from_storage(lib):
+    dinner = ids(lib.candidates("themealdb", [], DiscoveryFilters(occasion="dinner")))
+    assert set(dinner) == {"themealdb:100", "themealdb:101", "themealdb:103", "themealdb:105"}   # main-dish categories only
+    assert ids(lib.candidates("themealdb", [], DiscoveryFilters(occasion="breakfast"))) == ["themealdb:102"]
+    assert ids(lib.candidates("themealdb", [], DiscoveryFilters(dish="rice"))) == ["themealdb:100", "themealdb:101"]   # title rule
+    assert ids(lib.candidates("themealdb", [], DiscoveryFilters(dish="pasta", cuisine="italian"))) == ["themealdb:105"]
+    assert lib.candidates("themealdb", [], DiscoveryFilters(occasion="snack")) == []
+
+
+def test_stored_tags_keep_their_basis(lib):
+    import sqlite3
+    con = sqlite3.connect(lib.repo.path)
+    rows = set(con.execute("SELECT facet, tag_value, basis FROM recipe_tags WHERE recipe_id = 'themealdb:101'").fetchall())
+    assert {("dish", "chicken", "provider"), ("dish", "rice", "rule"), ("occasion", "dinner", "rule")} <= rows

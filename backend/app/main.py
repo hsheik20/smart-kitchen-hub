@@ -230,7 +230,8 @@ def match(request: MatchRequest, registry: RecipeRegistry = Depends(get_registry
         resolved = resolve_inventory(request.inventory)
         # What's actually in the kitchen (not items marked out) decides what online sources search for.
         ingredient_ids = sorted(i for i, rec in resolved.by_ingredient_id.items() if rec.availability != "out")
-        filters = DiscoveryFilters(meal_type=request.meal_type, cuisine=request.cuisine, assume_staples=request.assume_staples)
+        filters = DiscoveryFilters(meal_type=request.meal_type, cuisine=request.cuisine, occasion=request.occasion,
+                                   dish=request.dish, assume_staples=request.assume_staples)
         # Passed only when it carries something (filters, or staples assumed), as before for other sources.
         recipes, sources = registry.candidates(ingredient_ids, filters if filters.active or filters.assume_staples else None)
         return match_recipes(recipes, request).model_copy(update={"sources": sources})

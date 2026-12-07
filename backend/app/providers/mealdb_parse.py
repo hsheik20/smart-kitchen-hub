@@ -18,7 +18,8 @@ from typing import Any, Optional
 from ..catalog import clean_text, lookup_id
 from .ingredient_aliases import PROVIDER_NAMES
 from .source_policy import SourcePolicy, domain_of
-from ..discovery import cuisines_for_area, meal_types_for_category
+from ..classify import classify_mealdb, values
+from ..discovery import meal_types_for_category
 from ..models import MAX_AMOUNT, Quantity, Recipe, RecipeIngredient, RecipeSource, RecipeStep
 from ..quantities import amount_in, clean, combine_accuracy, comparable, is_known
 
@@ -151,6 +152,10 @@ def split_instructions(text: Optional[str]) -> list[str]:
     return steps
 
 
+def _text(value: Any) -> Optional[str]:
+    return " ".join(value.split())[:60] or None if isinstance(value, str) else None
+
+
 def _http_url(value: Any) -> Optional[str]:
     if isinstance(value, str) and re.match(r"^https?://[^\s]{1,500}$", value.strip()):
         return value.strip()
@@ -219,8 +224,10 @@ def meal_to_recipe(meal: dict[str, Any], retrieved_at: Optional[datetime] = None
         retrieved_at=retrieved_at or datetime.now(timezone.utc),
         is_sample_data=False,
     )
+    tags_ = classify_mealdb(title, _text(meal.get("strCategory")), _text(meal.get("strArea")), _text(meal.get("strCountry")))
     return Recipe(id=f"{PROVIDER_ID}:{meal_id}", title=title[:120], source=source, servings=None,
                   prep_minutes=None, cook_minutes=None, total_minutes=None, ingredients=ingredients,
                   steps=steps, tags=tags[:8], rating=None,
                   meal_types=meal_types_for_category(meal.get("strCategory")),
-                  cuisines=cuisines_for_area(meal.get("strArea")))
+                  cuisines=values(tags_, "cuisine"), occasions=values(tags_, "occasion"), dishes=values(tags_, "dish"),
+                  classifications=tags_)

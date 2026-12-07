@@ -527,6 +527,9 @@ input[type="checkbox"], input[type="radio"] { width: 26px; height: 26px; flex: n
 /* ADR-048 meal-type and cuisine filters */
 .discover-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin-bottom: 10px; }
 .cuisine-btn.on { border-color: var(--olive); color: var(--olive-ink); font-weight: 600; }
+.discover-pickers { display: flex; flex-wrap: wrap; gap: 8px; }
+.recipe-tags { margin: 6px 0 0; }
+.recipe-tags .tag-basis { color: var(--muted, #6b6b6b); font-size: 0.85em; }
 .cuisine-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
 .cuisine-chip { min-height: 56px; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; }
 .cuisine-chip small { font-size: .72rem; font-weight: 400; color: var(--muted); line-height: 1.2; }

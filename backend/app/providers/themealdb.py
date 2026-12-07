@@ -26,6 +26,7 @@ from typing import Any, Callable, Optional
 import httpx
 
 from ..catalog import BY_ID
+from ..classify import provider_categories_for
 from ..discovery import CATEGORIES_FOR, CUISINES, MAX_CUISINE_QUERIES, DiscoveryFilters, area_matches
 from ..models import Recipe, SourceStatus
 from .base import SourceUnavailable
@@ -180,8 +181,14 @@ class TheMealDBProvider:
         elif f.cuisine:
             for country in CUISINES[f.cuisine][1][:MAX_CUISINE_QUERIES]:
                 sources[self._pool.submit(self._summaries, "a", country)] = "browse"
-        else:
+        elif f.meal_type:
             for cat in CATEGORIES_FOR[f.meal_type]:
+                sources[self._pool.submit(self._summaries, "c", cat)] = "browse"
+        else:   # occasion / dish (ADR-056): only what TheMealDB's own categories can answer live
+            cats = provider_categories_for(f.occasion, f.dish)
+            if not cats:
+                return []
+            for cat in cats[:MAX_CUISINE_QUERIES]:
                 sources[self._pool.submit(self._summaries, "c", cat)] = "browse"
         # Meal-type membership: the category lists that make up that type (cached). Positive membership
         # only: a meal from another or unknown category is never treated as part of the type.

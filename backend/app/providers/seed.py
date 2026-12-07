@@ -3,13 +3,16 @@ from __future__ import annotations
 
 from typing import Optional
 
+from ..classify import classify_generic, values
 from ..data import RECIPES
 from ..models import Recipe, SourceStatus
 
 
 def _namespaced(recipe: Recipe) -> Recipe:
     source = recipe.source.model_copy(update={"provider": SeedProvider.id, "provider_recipe_id": recipe.id})
-    return recipe.model_copy(update={"id": f"{SeedProvider.id}:{recipe.id}", "source": source})
+    tags = recipe.classifications or classify_generic(recipe.title, recipe.meal_types)   # ADR-056 rules; cuisine stays unset
+    return recipe.model_copy(update={"id": f"{SeedProvider.id}:{recipe.id}", "source": source, "classifications": tags,
+                                     "occasions": values(tags, "occasion"), "dishes": values(tags, "dish")})
 
 
 class SeedProvider:

@@ -449,18 +449,20 @@ await check('guided cooking shows the tips for the current step', async () => {
 }, (v) => v[0].includes('Sautéing') && v[0].includes('Garlic burns quickly') && v[1] === true)
 await shot('27-guidance-cook'); await measure('guidance-cook')
 
-// ---------------------------------------------------------------- 9. meal-type and cuisine filters (ADR-048)
+// ---------------------------------------------------------------- 9. meal, cuisine and dish filters (ADR-048, ADR-056)
 const tapChip = (label) => ev(`__t.all('.discover-bar [role=radio]').find(b=>b.textContent===${JSON.stringify(label)}).click()`)
-await check('meal-type chips: Mains keeps the 4 sample recipes and shows the filter; Breakfast offers Clear filters', async () => {
+await check('meal chips: Dinner keeps the 4 sample recipes (main dishes) and shows the filter; Breakfast offers Clear filters', async () => {
   await hash('#/recipes'); await sleep(500)
-  await tapChip('Mains'); await sleep(700)
-  const mains = [await ev(`__t.all('.recipe-card').length`), await ev(`__t.q('.top-bar .showing').textContent`)]
+  const chips = await ev(`__t.all('.discover-bar [role=radio]').map(b=>b.textContent)`)
+  await tapChip('Dinner'); await sleep(700)
+  const dinner = [await ev(`__t.all('.recipe-card').length`), await ev(`__t.q('.top-bar .showing').textContent`)]
   await tapChip('Breakfast'); await sleep(700)
   const breakfast = [await ev(`__t.all('.recipe-card').length`), await ev(`__t.q('.empty h2')?.textContent ?? ''`)]
   await ev(`__t.all('.empty button').find(b=>b.textContent==='Clear filters').click()`); await sleep(700)
-  return [...mains, ...breakfast, await ev(`__t.all('.recipe-card').length`), await ev(`__t.state().prefs.mealType`)]
-}, (v) => v[0] === 4 && /· Mains ·/.test(v[1]) && v[2] === 0 && v[3] === 'No recipes match these filters' && v[4] === 4 && v[5] === null)
-await check('cuisine sheet: 10 large choices with regions labelled; sample recipes have no cuisine, so Indian shows none', async () => {
+  return [chips.join('|'), ...dinner, ...breakfast, await ev(`__t.all('.recipe-card').length`), await ev(`__t.state().prefs.occasion`)]
+}, (v) => v[0] === 'Any meal|Breakfast|Lunch|Dinner|Snack' && v[1] === 4 && /· Dinner ·/.test(v[2]) && v[3] === 0
+  && v[4] === 'No recipes match these filters' && v[5] === 4 && v[6] === null)
+await check('cuisine sheet: 19 large choices with regions labelled; sample recipes have no cuisine, so Indian shows none', async () => {
   await ev(`__t.q('.cuisine-btn').click()`); await sleep(300)
   const opts = await ev(`__t.all('.cuisine-chip').map(b=>b.textContent)`)
   const sizes = await ev(`__t.all('.cuisine-chip').map(b=>b.offsetHeight)`)
@@ -474,7 +476,22 @@ await check('cuisine sheet: 10 large choices with regions labelled; sample recip
   await ev(`__t.all('.cuisine-chip').find(b=>b.textContent==='Any cuisine').click()`); await sleep(600)
   r.push(await ev(`__t.all('.recipe-card').length`))
   return r
-}, (v) => v[0] === 10 && v[1] === 2 && v[2] >= 44 && v[3] === 0 && v[4] === 'Cuisine: Indian' && v[5] > 0 && v[6] === 4)
+}, (v) => v[0] === 19 && v[1] === 5 && v[2] >= 44 && v[3] === 0 && v[4] === 'Cuisine: Indian' && v[5] > 0 && v[6] === 4)
+await check('dish sheet: Rice keeps the 2 sample rice dishes (title rule); the recipe page says where each tag came from', async () => {
+  await ev(`__t.q('.dish-btn').click()`); await sleep(300)
+  const opts = await ev(`__t.all('.cuisine-chip').map(b=>b.textContent)`)
+  const hint = await ev(`__t.q('.sheet .hint').textContent`)
+  await ev(`__t.all('.cuisine-chip').find(b=>b.textContent==='Rice').click()`); await sleep(700)
+  const r = [opts.length, /Vegetarian and vegan are the source/.test(hint), await ev(`__t.all('.recipe-card').length`), await ev(`__t.q('.dish-btn').textContent.trim()`)]
+  await hash('#/recipe/seed%3Azucchini-rice'); await sleep(700)
+  r.push(await ev(`__t.q('.recipe-tags')?.textContent ?? ''`))
+  await hash('#/recipes'); await sleep(300)
+  await ev(`__t.q('.dish-btn').click()`); await sleep(200)
+  await ev(`__t.all('.cuisine-chip').find(b=>b.textContent==='Any dish').click()`); await sleep(600)
+  r.push(await ev(`__t.all('.recipe-card').length`))
+  return r
+}, (v) => v[0] === 17 && v[1] && v[2] === 2 && v[3] === 'Dish: Rice' && v[4].includes('Rice (title says "rice")')
+  && v[4].includes('Dinner (main dish (marked as a main))') && v[5] === 4)
 await shot('28-filters'); await measure('filters')
 
 const secs = (mmss) => { const [m, s] = String(mmss).split(':').map(Number); return m * 60 + s }

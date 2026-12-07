@@ -1,18 +1,57 @@
-// User-facing filter vocabulary; mirrors backend/app/discovery.py (ADR-048).
-import type { MealType } from './types'
+// User-facing filter vocabulary; mirrors backend/app/discovery.py (ADR-048, ADR-056).
+// backend/tests/test_classify.py checks that these ids match the backend's, in the same order.
+import type { Dish, Occasion } from './types'
 
-export const MEAL_TYPES: { id: MealType; label: string }[] = [
-  { id: 'breakfast', label: 'Breakfast' }, { id: 'main', label: 'Mains' }, { id: 'dessert', label: 'Desserts' },
-  { id: 'starter', label: 'Starters' }, { id: 'side', label: 'Sides' },
+export const OCCASIONS: { id: Occasion; label: string }[] = [
+  { id: 'breakfast', label: 'Breakfast' },
+  { id: 'lunch', label: 'Lunch' },
+  { id: 'dinner', label: 'Dinner' },
+  { id: 'snack', label: 'Snack' },
+]
+
+export const DISHES: { id: Dish; label: string }[] = [
+  { id: 'pasta', label: 'Pasta' },
+  { id: 'noodles', label: 'Noodles' },
+  { id: 'rice', label: 'Rice' },
+  { id: 'soup', label: 'Soup' },
+  { id: 'salad', label: 'Salad' },
+  { id: 'curry', label: 'Curry' },
+  { id: 'chicken', label: 'Chicken' },
+  { id: 'beef', label: 'Beef' },
+  { id: 'lamb', label: 'Lamb' },
+  { id: 'pork', label: 'Pork' },
+  { id: 'seafood', label: 'Seafood' },
+  { id: 'vegetarian', label: 'Vegetarian' },
+  { id: 'vegan', label: 'Vegan' },
+  { id: 'dessert', label: 'Dessert' },
+  { id: 'side', label: 'Sides' },
+  { id: 'starter', label: 'Starters' },
 ]
 
 export const CUISINES: { id: string; label: string; group?: string }[] = [
-  { id: 'american', label: 'American' }, { id: 'italian', label: 'Italian' }, { id: 'indian', label: 'Indian' },
-  { id: 'mexican', label: 'Mexican' }, { id: 'chinese', label: 'Chinese' }, { id: 'japanese', label: 'Japanese' },
+  { id: 'american', label: 'American' },
+  { id: 'british', label: 'British' },
+  { id: 'chinese', label: 'Chinese' },
+  { id: 'french', label: 'French' },
+  { id: 'greek', label: 'Greek' },
+  { id: 'indian', label: 'Indian' },
+  { id: 'italian', label: 'Italian' },
+  { id: 'japanese', label: 'Japanese' },
+  { id: 'mexican', label: 'Mexican' },
+  { id: 'spanish', label: 'Spanish' },
   { id: 'thai', label: 'Thai' },
+  { id: 'turkish', label: 'Turkish' },
+  { id: 'vietnamese', label: 'Vietnamese' },
+  { id: 'caribbean', label: 'Caribbean', group: 'Jamaica, Dominica, Cayman Islands, Barbados, Cuba, Aruba, Antigua, Bahamas' },
+  { id: 'latin-american', label: 'Latin American', group: 'Colombia, Brazil, Argentina, Venezuela, Uruguay, Chile, Costa Rica, Mexico, Cuba' },
   { id: 'mediterranean', label: 'Mediterranean', group: 'Spain, Turkey, Italy, Greece, Tunisia, Morocco' },
   { id: 'middle-eastern', label: 'Middle Eastern', group: 'Turkey, Saudi Arabia, Egypt, Syria' },
+  { id: 'southeast-asian', label: 'Southeast Asian', group: 'Thailand, Vietnam, Cambodia, Malaysia, Philippines, Laos' },
 ]
 
-export const mealTypeLabel = (id: string | null | undefined) => MEAL_TYPES.find((m) => m.id === id)?.label ?? null
+export const occasionLabel = (id: string | null | undefined) => OCCASIONS.find((m) => m.id === id)?.label ?? null
+export const dishLabel = (id: string | null | undefined) => DISHES.find((d) => d.id === id)?.label ?? null
 export const cuisineLabel = (id: string | null | undefined) => CUISINES.find((c) => c.id === id)?.label ?? null
+/** Label for any classification value (occasion, cuisine or dish). */
+export const tagLabel = (facet: string, value: string) =>
+  (facet === 'occasion' ? occasionLabel(value) : facet === 'dish' ? dishLabel(value) : cuisineLabel(value)) ?? value

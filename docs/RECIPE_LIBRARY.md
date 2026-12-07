@@ -2,10 +2,8 @@
 
 Recipes stored on the device so discovery can search a provider's whole catalog, including offline. Decision record: ADR-054. Backlog: SKH-37a.
 
-**Status (Dec 6, 2026):** slices 1 and 2 are implemented and tested on the Mac. They are **not on the Pi**. Slice 1 stores TheMealDB's full catalog (793 recipes) in SQLite. Slice 2 (ADR-055) adds a 130-ingredient catalog, schema version 2, and a preselection that follows matching's order.
+**Status (Dec 6, 2026):** slices 1–3 are implemented and tested on the Mac. They are **not on the Pi**. Slice 1 stores TheMealDB's full catalog (793 recipes) in SQLite. Slice 2 (ADR-055) adds a 130-ingredient catalog, schema version 2, and a preselection that follows matching's order. Slice 3 (ADR-056) adds occasion, cuisine and dish tags, each stored with its basis.
 
-Planned next slices:
-- **Slice 3:** separate meal-occasion, cuisine and dish-category filters.
 
 ## What it changes
 | | Before (live TheMealDB, ADR-041) | With the library |
@@ -40,7 +38,7 @@ How a search flows: discovery calls `RecipeRegistry.candidates()`, then `StoredF
 | `source_records` | `(provider, provider_recipe_id)` | The provider's record unchanged (`payload` JSON text), plus `content_hash` and `retrieved_at`. The source of truth |
 | `recipes` | `recipe_id` (`provider:id`), unique `(provider, provider_recipe_id)` | Derived canonical recipe. `document` is the full `Recipe` JSON (see DATA_MODELS.md); the other columns are search and listing copies: title, language, servings, total minutes, `instructions_allowed`, provider and original URLs, licence, ingredient count, linked count, `distinctive_count` (linked non-staple lines, v2) |
 | `recipe_ingredients` | `(recipe_id, position)` | Display name, catalog `ingredient_id` (NULL means "can't check"; never guessed) and `is_staple` (v2). Indexed by `ingredient_id` |
-| `recipe_tags` | `(recipe_id, facet, tag_value)` | `facet` is `meal_type` or `cuisine` (slice 3 adds `occasion` and `dish`). `basis` is `provider` (the provider's own classification) or `rule` (a documented rule). No tag means unknown |
+| `recipe_tags` | `(recipe_id, facet, tag_value)` | `facet` is `meal_type`, `cuisine`, `occasion` or `dish` (ADR-056). `basis` is `provider` (the provider's own classification) or `rule` (a documented rule). No tag means unknown |
 
 **Upgrades:** `sql.MIGRATIONS` maps a schema version to the portable statements that reach the next one (v1 → v2: two `ALTER TABLE … ADD COLUMN … DEFAULT 0`). After an upgrade, derived rows are rebuilt offline; source records are never touched.
 

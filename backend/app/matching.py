@@ -193,6 +193,7 @@ def match_recipe(
         assumed_staples=assumed,
         kitchen_uses=uses,
         special_equipment=recipe.special_equipment,
+        occasions=recipe.occasions, dishes=recipe.dishes, cuisines=recipe.cuisines,
         rank_reasons=reasons,
         reason_rules=rules,
         rating=recipe.rating,
@@ -226,6 +227,8 @@ def match_recipes(recipes: list[Recipe], request: MatchRequest) -> MatchResponse
         # Meal type and cuisine are hard filters for every source (ADR-048); unknown values don't match.
         and (request.meal_type is None or request.meal_type in r.meal_types)
         and (request.cuisine is None or request.cuisine in r.cuisines)
+        and (request.occasion is None or request.occasion in r.occasions)   # ADR-056, same positive membership
+        and (request.dish is None or request.dish in r.dishes)
     ]
     # Coverage group first (ADR-038); within a group the pre-M4.2 order is kept, with fewer
     # can't-check ingredients breaking ties (a no-op when every ingredient is in the catalog).

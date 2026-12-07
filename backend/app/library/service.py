@@ -20,7 +20,7 @@ from .repository import CandidateQuery, LibrarySummary, RecipeRepository, SaveRe
 log = logging.getLogger(__name__)
 
 CANDIDATE_LIMIT = 60     # kitchen search: recipes handed to matching per request; matching decides the final order
-BROWSE_LIMIT = 200       # empty kitchen + filter: every recipe in the filter (TheMealDB's largest category has 168)
+BROWSE_LIMIT = 500       # empty kitchen + filter: the whole filter (largest on Dec 6: Lunch/Dinner, 474)
 CACHE_SIZE = 400         # parsed recipes kept in memory
 MIN_KEEP_SHARE = 0.9     # an import that would remove more than 10% of stored recipes is refused
 
@@ -130,7 +130,8 @@ class RecipeLibrary:
             return []
         if limit is None:
             limit = CANDIDATE_LIMIT if distinctive else BROWSE_LIMIT
-        tags = tuple((facet, value) for facet, value in (("meal_type", f.meal_type), ("cuisine", f.cuisine)) if value)
+        tags = tuple((facet, value) for facet, value in (("meal_type", f.meal_type), ("cuisine", f.cuisine),
+                                                         ("occasion", f.occasion), ("dish", f.dish)) if value)
         ids = self.repo.find_candidates(CandidateQuery(provider=provider, ingredient_ids=kitchen if distinctive else (),
                                                        tags=tags, require_ingredient_hit=bool(distinctive),
                                                        count_staples=not f.assume_staples, limit=limit))

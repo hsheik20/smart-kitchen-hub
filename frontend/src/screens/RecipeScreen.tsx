@@ -1,5 +1,6 @@
 // Full recipe view: structured data from GET /api/recipes/{id}/full plus kitchen checks.
 import { useEffect, useState } from 'react'
+import { tagLabel } from '../discovery'
 import { api } from '../api'
 import { isKiosk } from '../kiosk'
 import { SourceQrSheet } from '../components/SourceQrSheet'
@@ -178,6 +179,15 @@ export function RecipeScreen({ id }: { id: string }) {
               {r.source.license && <><dt>Licence</dt><dd>{r.source.license_url ? <SourceLink url={r.source.license_url} label={r.source.license} /> : r.source.license}</dd></>}
             </dl>
             {r.source.license_note && <p className="muted">{r.source.license_note}</p>}
+            {(r.classifications?.length ?? 0) > 0 && (
+              <p className="recipe-tags hint">
+                {/* Every tag says where it came from (ADR-056); unknown meal, cuisine or dish is simply not listed. */}
+                <strong>Listed under:</strong>{' '}
+                {r.classifications!.map((t, i) => (
+                  <span key={`${t.facet}:${t.value}`}>{i > 0 && ' · '}{tagLabel(t.facet, t.value)} <span className="tag-basis">({t.detail || (t.basis === 'provider' ? 'recipe source' : 'rule')})</span></span>
+                ))}
+              </p>
+            )}
           </div>
         </section>
       </div>

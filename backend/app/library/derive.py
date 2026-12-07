@@ -20,7 +20,7 @@ from .repository import DerivedIngredient, DerivedRecipe, DerivedTag, SourceReco
 
 DERIVATION_VERSION = "1"
 _APP = Path(__file__).resolve().parent.parent
-_INPUTS = ("catalog.py", "discovery.py", "models.py", "providers/ingredient_aliases.py", "providers/mealdb_parse.py",
+_INPUTS = ("catalog.py", "classify.py", "discovery.py", "models.py", "providers/ingredient_aliases.py", "providers/mealdb_parse.py",
            "providers/source_policy.py", "providers/source_policy.json", "library/derive.py")
 
 
@@ -68,11 +68,15 @@ def to_recipe(record: SourceRecord) -> Recipe:
 
 
 def tags_for(recipe: Recipe) -> tuple[DerivedTag, ...]:
-    """Searchable tags. Only classifications the provider gave (via the reviewed mappings in
-    discovery.py); nothing is inferred, so a recipe with no category simply has no tag."""
+    """Searchable tags: the recipe's classifications (ADR-056) with their basis, plus the legacy meal types
+    (ADR-048). Nothing is inferred here; a recipe with no classification simply has no tag."""
     tags = [DerivedTag("meal_type", m, "provider") for m in recipe.meal_types]
-    tags += [DerivedTag("cuisine", c, "provider") for c in recipe.cuisines]
-    return tuple(dict.fromkeys(tags))
+    tags += [DerivedTag(t.facet, t.value, t.basis) for t in recipe.classifications]
+    tags += [DerivedTag("cuisine", c, "provider") for c in recipe.cuisines]   # no-op when classified
+    out: dict[tuple[str, str], DerivedTag] = {}
+    for t in tags:
+        out.setdefault((t.facet, t.value), t)
+    return tuple(out.values())
 
 
 def derive(record: SourceRecord) -> DerivedRecipe:

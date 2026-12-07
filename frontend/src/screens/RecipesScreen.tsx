@@ -2,7 +2,7 @@
 import { Icon } from '../components/Icon'
 import { useState } from 'react'
 import { Badge, Banner, EmptyState, ErrorState, Loading, ScreenHeader, Sheet, Stepper, Toggle } from '../components/ui'
-import { CUISINES, MEAL_TYPES, cuisineLabel, mealTypeLabel } from '../discovery'
+import { CUISINES, DISHES, OCCASIONS, cuisineLabel, dishLabel, occasionLabel } from '../discovery'
 import { minutesLabel } from '../format'
 import { groceryFromMatch } from '../grocery'
 import { useAddToGrocery, useMatches } from '../hooks'
@@ -17,13 +17,14 @@ export function RecipesScreen() {
   const { prefs, setPrefs, inventory } = useStore()
   const { data, loading, error, reload } = useMatches()
   const [showRules, setShowRules] = useState(false)
-  const [cuisineOpen, setCuisineOpen] = useState(false)
-  const mealType = prefs.mealType ?? null
+  const [sheet, setSheet] = useState<'cuisine' | 'dish' | null>(null)
+  const occasion = prefs.occasion ?? null
   const cuisine = prefs.cuisine ?? null
-  const filtered = mealType !== null || cuisine !== null
+  const dish = prefs.dish ?? null
+  const filtered = occasion !== null || cuisine !== null || dish !== null
   const top = prefs.topN === undefined ? 5 : prefs.topN
   const shown = data ? (top === null ? data.matches : data.matches.slice(0, top)) : []
-  const active = [mealTypeLabel(mealType), cuisineLabel(cuisine), prefs.maxMinutes !== null && `≤ ${prefs.maxMinutes} min`, prefs.assumeStaples && 'staples assumed',
+  const active = [occasionLabel(occasion), cuisineLabel(cuisine), dishLabel(dish), prefs.maxMinutes !== null && `≤ ${prefs.maxMinutes} min`, prefs.assumeStaples && 'staples assumed',
     `servings ${prefs.servings}`].filter(Boolean).join(' · ')
 
   return (
@@ -55,23 +56,28 @@ export function RecipesScreen() {
 
         <section className="results scroll-y" aria-live="polite">
           <div className="discover-bar">
-            <div className="chip-row" role="radiogroup" aria-label="Meal type">
-              <button type="button" role="radio" aria-checked={mealType === null} className={`chip${mealType === null ? ' on' : ''}`}
-                onClick={() => setPrefs({ mealType: null })}>All</button>
-              {MEAL_TYPES.map((m) => (
-                <button key={m.id} type="button" role="radio" aria-checked={mealType === m.id} className={`chip${mealType === m.id ? ' on' : ''}`}
-                  onClick={() => setPrefs({ mealType: m.id })}>{m.label}</button>
+            <div className="chip-row" role="radiogroup" aria-label="Meal">
+              <button type="button" role="radio" aria-checked={occasion === null} className={`chip${occasion === null ? ' on' : ''}`}
+                onClick={() => setPrefs({ occasion: null })}>Any meal</button>
+              {OCCASIONS.map((m) => (
+                <button key={m.id} type="button" role="radio" aria-checked={occasion === m.id} className={`chip${occasion === m.id ? ' on' : ''}`}
+                  onClick={() => setPrefs({ occasion: m.id })}>{m.label}</button>
               ))}
             </div>
-            <button type="button" className={`btn btn-secondary cuisine-btn${cuisine ? ' on' : ''}`} onClick={() => setCuisineOpen(true)}>
-              Cuisine: {cuisineLabel(cuisine) ?? 'Any'} <Icon name="right" size={18} />
-            </button>
+            <div className="discover-pickers">
+              <button type="button" className={`btn btn-secondary cuisine-btn${cuisine ? ' on' : ''}`} onClick={() => setSheet('cuisine')}>
+                Cuisine: {cuisineLabel(cuisine) ?? 'Any'} <Icon name="right" size={18} />
+              </button>
+              <button type="button" className={`btn btn-secondary cuisine-btn dish-btn${dish ? ' on' : ''}`} onClick={() => setSheet('dish')}>
+                Dish: {dishLabel(dish) ?? 'Any'} <Icon name="right" size={18} />
+              </button>
+            </div>
           </div>
           {inventory.length === 0 && (
             <Banner tone="info" icon="info" title="My Kitchen is empty"
               action={<a className="btn btn-secondary" href={href({ name: 'scan' })}>Add ingredients</a>}>
               {filtered ? 'Browsing by your filters. Add ingredients to see what you can cook now.'
-                : 'Pick a meal type or cuisine above to browse recipes, or add ingredients to match against your kitchen.'}
+                : 'Pick a meal, cuisine or dish above to browse recipes, or add ingredients to match against your kitchen.'}
             </Banner>
           )}
           {error && <ErrorState message={error} onRetry={reload} />}
@@ -101,8 +107,8 @@ export function RecipesScreen() {
               {data.matches.length === 0 ? (
                 filtered
                   ? <EmptyState icon="book" title="No recipes match these filters"
-                      action={<button type="button" className="btn btn-secondary" onClick={() => setPrefs({ mealType: null, cuisine: null })}>Clear filters</button>}>
-                      Sample recipes have no cuisine set, and online recipes need internet.
+                      action={<button type="button" className="btn btn-secondary" onClick={() => setPrefs({ mealType: null, occasion: null, cuisine: null, dish: null })}>Clear filters</button>}>
+                      Recipes whose meal, cuisine or dish isn’t known are left out of a filter rather than guessed.
                     </EmptyState>
                   : <EmptyState icon="clock" title="No recipes fit this time limit"
                       action={<button type="button" className="btn btn-secondary" onClick={() => setPrefs({ maxMinutes: null })}>Show all</button>} />
@@ -139,18 +145,32 @@ export function RecipesScreen() {
           )}
         </section>
       </div>
-      {cuisineOpen && (
-        <Sheet title="Choose a cuisine" onClose={() => setCuisineOpen(false)}>
+      {sheet === 'cuisine' && (
+        <Sheet title="Choose a cuisine" onClose={() => setSheet(null)}>
           <div className="cuisine-grid" role="radiogroup" aria-label="Cuisine">
             {[{ id: null as string | null, label: 'Any cuisine', group: undefined as string | undefined }, ...CUISINES].map((c) => (
               <button key={c.id ?? 'any'} type="button" role="radio" aria-checked={cuisine === c.id}
                 className={`chip cuisine-chip${cuisine === c.id ? ' on' : ''}`}
-                onClick={() => { setPrefs({ cuisine: c.id }); setCuisineOpen(false) }}>
+                onClick={() => { setPrefs({ cuisine: c.id }); setSheet(null) }}>
                 <span>{c.label}</span>{c.group && <small>region: {c.group}</small>}
               </button>
             ))}
           </div>
-          <p className="hint">Cuisine comes from the recipe source. Sample recipes have none set, so they only appear under “Any cuisine”.</p>
+          <p className="hint">Cuisine comes only from the recipe source’s own area or country. Recipes without one, like the sample recipes, appear only under “Any cuisine”.</p>
+        </Sheet>
+      )}
+      {sheet === 'dish' && (
+        <Sheet title="Choose a dish" onClose={() => setSheet(null)}>
+          <div className="cuisine-grid" role="radiogroup" aria-label="Dish">
+            {[{ id: null as string | null, label: 'Any dish' }, ...DISHES].map((d) => (
+              <button key={d.id ?? 'any'} type="button" role="radio" aria-checked={dish === d.id}
+                className={`chip cuisine-chip${dish === d.id ? ' on' : ''}`}
+                onClick={() => { setPrefs({ dish: d.id as typeof dish }); setSheet(null) }}>
+                <span>{d.label}</span>
+              </button>
+            ))}
+          </div>
+          <p className="hint">Dish types come from the recipe source’s category or a reviewed rule on the title (for example “soup”). Vegetarian and vegan are the source’s own labels: check the ingredients if it matters.</p>
         </Sheet>
       )}
     </div>

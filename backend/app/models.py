@@ -120,6 +120,14 @@ class RecipeStep(BaseModel):
     safety_note: Optional[str] = None
 
 
+class RecipeTag(BaseModel):
+    """One classification of a recipe and where it came from (ADR-056). Unknown = no tag, never guessed."""
+    facet: Literal["occasion", "cuisine", "dish"]
+    value: str = Field(max_length=30)
+    basis: Literal["provider", "rule"]          # the source's own field, or a reviewed rule (classify.py)
+    detail: str = Field(default="", max_length=80)   # e.g. 'TheMealDB category "Breakfast"', 'title says "soup"'
+
+
 class Recipe(BaseModel):
     id: str
     title: str
@@ -138,6 +146,9 @@ class Recipe(BaseModel):
     meal_types: list[str] = []   # e.g. ["main"]; from the provider's category, never guessed (ADR-048)
     cuisines: list[str] = []     # our cuisine ids incl. groups, e.g. ["italian", "mediterranean"]; unknown = []
     special_equipment: list[str] = []   # appliances most kitchens lack, e.g. "Thermomix" (ADR-042)
+    occasions: list[str] = []    # breakfast / lunch / dinner / snack (ADR-056); unknown = []
+    dishes: list[str] = []       # dish categories, e.g. ["rice", "seafood"] (ADR-056); unknown = []
+    classifications: list[RecipeTag] = []   # every occasion, cuisine and dish tag with its source
 
     @model_validator(mode="after")
     def _check_structure(self) -> "Recipe":
@@ -249,6 +260,9 @@ class RecipeMatch(BaseModel):
     assumed_staples: list[str]
     kitchen_uses: int = 0      # distinct non-staple kitchen ingredients the recipe uses (ADR-042)
     special_equipment: list[str] = []
+    occasions: list[str] = []  # ADR-056
+    dishes: list[str] = []
+    cuisines: list[str] = []
     rank_reasons: list[str]
     reason_rules: list[str] = []   # one ranking-rule code per reason, or "info" (M4.4)
     rating: Optional[RecipeRating] = None
@@ -263,6 +277,8 @@ class MatchRequest(BaseModel):
     servings: Optional[int] = Field(default=None, ge=1, le=30)
     meal_type: Optional[Literal["breakfast", "main", "dessert", "starter", "side"]] = None   # ADR-048
     cuisine: Optional[str] = Field(default=None, max_length=30)
+    occasion: Optional[Literal["breakfast", "lunch", "dinner", "snack"]] = None   # ADR-056
+    dish: Optional[str] = Field(default=None, max_length=30)
 
     @field_validator("cuisine")
     @classmethod
@@ -270,6 +286,14 @@ class MatchRequest(BaseModel):
         from .discovery import CUISINES
         if v is not None and v not in CUISINES:
             raise ValueError(f"unknown cuisine '{v}'; expected one of {sorted(CUISINES)}")
+        return v
+
+    @field_validator("dish")
+    @classmethod
+    def _known_dish(cls, v: Optional[str]) -> Optional[str]:
+        from .discovery import DISHES
+        if v is not None and v not in DISHES:
+            raise ValueError(f"unknown dish category '{v}'; expected one of {sorted(DISHES)}")
         return v
 
 

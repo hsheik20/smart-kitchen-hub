@@ -764,3 +764,52 @@ Status: implemented and tested on the Mac (owner-approved Dec 6, SKH-37b). Not o
   - "Cookable now" counts fall. For the demo kitchen, 53 recipes were "cookable" under full matching with the old catalog; with the new catalog only 3 are cookable among recipes that use the kitchen's own ingredients. That's because ingredients that used to be "can't check" (herbs, spices, stocks) are now known to be missing. It is more honest, not a regression.
   - Recipes needing nothing beyond staples (Grits, Achiote Oil) rank first in an unrestricted full ranking. Like the live providers, the library never searches by staples alone, so they don't appear.
 - **Tests:** backend 861 passed; normalization (2,535 cases), storage and QR checks passed; walkthrough 71 checks passed.
+
+## ADR-056 — Separate meal-occasion, cuisine and dish filters; every tag keeps its source (Dec 6, 2026)
+Status: implemented and tested on the Mac (owner-approved rules, Dec 6, SKH-37c). Not on the Pi. It extends ADR-048, whose meal-type filter stays accepted by the API for older clients but is no longer shown.
+
+**Owner rules (Dec 6):**
+- Breakfast only for clearly breakfast-oriented dishes.
+- Appropriate main dishes may be both lunch and dinner.
+- Snack only for clearly snack-oriented recipes.
+- Uncertain means unknown.
+- A recipe may have several tags, and each keeps its classification source.
+- Cuisine comes mainly from provider metadata.
+- Dish categories come from provider categories plus reviewed rules.
+
+**Decisions (`backend/app/classify.py`, pure and deterministic):**
+- **Every tag says where it came from.** Each `RecipeTag` has a facet, value, basis (`provider` or `rule`) and detail, for example 'TheMealDB category "Chicken"' or 'title says "soup"'. `Recipe` gains `occasions`, `dishes` and `classifications`, and the recipe page lists them under "Listed under: …". The library stores the basis with each tag.
+- **Occasions:**
+  - **Breakfast:** TheMealDB's Breakfast category, or a title naming a breakfast dish (breakfast, porridge, granola, muesli, eggs benedict, French toast). Pancakes, waffles, omelettes and crêpes are excluded, because they are as often dessert or lunch.
+  - **Lunch and dinner:** main-dish categories (Beef, Chicken, Goat, Lamb, Pasta, Pork, Seafood, Vegetarian, Vegan; for the sample recipes, their authored "main" meal type), unless the dish is a breakfast.
+  - **Snack:** a title naming a snack (snack, popcorn, nachos, crisps, dip, bites).
+  - **TheMealDB's free-form tags aren't used for occasions.** On Dec 6 they labelled cookies, cheesecake, fish pie and carbonara "Breakfast", and a lamb fast-food dish "Snack".
+- **Cuisine:**
+  - **Source:** only TheMealDB's area, or its country when the area is missing (190 of 793 meals have only a country).
+  - **Additions:** eight more cuisines, chosen from the countries TheMealDB lists: British, French, Spanish, Greek, Turkish and Vietnamese, plus Caribbean, Latin American and Southeast Asian groups. The owner-approved Mediterranean and Middle Eastern groups are unchanged.
+  - **Live browsing:** it queries at most six countries per cuisine, the largest first. The library uses the whole group.
+- **Dish categories:**
+  - **From TheMealDB's categories:** Pasta, Chicken, Beef, Lamb, Pork, Seafood, Vegetarian, Vegan (also Vegetarian), Dessert, Side and Starter.
+  - **From reviewed title rules:** pasta (Italian pasta names), noodles, rice, soup, salad and curry, each with exclusions:
+    - rice noodles, rice paper and rice flour aren't rice dishes;
+    - Asian noodles aren't pasta;
+    - curry kebabs aren't curry;
+    - "broth" is left out as ambiguous.
+  - **Never from titles or ingredients:** protein categories and vegetarian or vegan. "Chicken-fried steak" is beef, and an ingredient list can't prove a dish is meat-free. Vegetarian and vegan are TheMealDB's own labels, and the dish sheet says to check the ingredients.
+- **Filters are hard and use positive membership** (ADR-048). The UI has meal chips (Any meal, Breakfast, Lunch, Dinner, Snack) and Cuisine and Dish sheets; the API takes `occasion` and `dish`.
+  - Through the library, browsing (empty kitchen with a filter) returns the whole filter, up to 500 recipes. Dinner returns 474, a 1.4 MB response that took 64 ms on the Mac. Kitchen searches stay at 60 candidates, in matching's order (ADR-055).
+  - The live fallback browses only what TheMealDB's own categories can answer; title-rule dishes and Snack need the library.
+- **Sample recipes:** all four get lunch and dinner from their authored "main" meal type, and the two rice titles get Rice. Their cuisine stays unset.
+
+**Measured on the 793 stored recipes:**
+- **Occasions:** breakfast 21 (19 from the category, 2 from a title rule); lunch 474; dinner 474; snack 3; unknown 297, mostly desserts, sides and starters.
+- **Dishes:** unknown 48.
+  - From the title rules: pasta 20 (12 of them also the category), noodles 18, rice 30, soup 36, salad 32, curry 18.
+  - Vegetarian 107 and dessert 168.
+- **Cuisines:** unknown 231 (countries without a chip, such as Poland, Canada, Norway and the Netherlands).
+- **Ranking unchanged:** the preselection check (ADR-055) still matches full matching in all 6 kitchens with both staples settings, with no cookable recipe dropped.
+
+**Open points for the owner:**
+- Snack is sparse.
+- Vegetarian is a mixed TheMealDB category that includes salads and side-like dishes, which all get lunch and dinner.
+- Possible further cuisines.

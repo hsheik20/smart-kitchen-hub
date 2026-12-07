@@ -105,6 +105,9 @@ export interface RecipeMatch {
   assumed_staples: string[]
   kitchen_uses?: number            // non-staple kitchen ingredients used (ADR-042)
   special_equipment?: string[]
+  occasions?: string[]             // ADR-056
+  dishes?: string[]
+  cuisines?: string[]
   rank_reasons: string[]
   reason_rules?: string[]          // one ranking-rule code per reason, or "info" (M4.4)
   rating: RecipeRating | null
@@ -137,8 +140,10 @@ export interface MatchRequest {
   assume_staples: boolean
   max_minutes: number | null
   servings: number | null
-  meal_type?: MealType | null      // ADR-048: hard filters
+  meal_type?: MealType | null      // ADR-048 (kept for older clients; the UI uses occasion and dish)
   cuisine?: string | null
+  occasion?: Occasion | null       // ADR-056: hard filters, positive membership
+  dish?: Dish | null
 }
 
 /** Creator, publisher and provider are separate roles; unknown ones are null, never guessed (ADR-040). */
@@ -201,6 +206,9 @@ export interface Recipe {
   special_equipment?: string[]     // appliances most kitchens lack, e.g. "Thermomix" (ADR-042)
   meal_types?: string[]            // ADR-048
   cuisines?: string[]
+  occasions?: string[]             // ADR-056
+  dishes?: string[]
+  classifications?: RecipeTag[]
 }
 
 export interface StockStatus {
@@ -216,8 +224,10 @@ export interface Prefs {
   maxMinutes: number | null
   assumeStaples: boolean
   /** Discovery filters (ADR-048). */
-  mealType?: MealType | null
+  mealType?: MealType | null       // ADR-048; no longer shown (replaced by occasion and dish, ADR-056)
   cuisine?: string | null
+  occasion?: Occasion | null
+  dish?: Dish | null
   /** Cooking guidance level (M4.5). */
   skillLevel?: SkillLevel
   /** How many recipes to list: 5, 10, or null for all (M4.4). */
@@ -398,6 +408,16 @@ export interface Guidance {
 
 // ------------------------------------------------------------ discovery filters (ADR-048)
 export type MealType = 'breakfast' | 'main' | 'dessert' | 'starter' | 'side'
+export type Occasion = 'breakfast' | 'lunch' | 'dinner' | 'snack'
+export type Dish = 'pasta' | 'noodles' | 'rice' | 'soup' | 'salad' | 'curry' | 'chicken' | 'beef' | 'lamb' | 'pork'
+  | 'seafood' | 'vegetarian' | 'vegan' | 'dessert' | 'side' | 'starter'
+/** One classification and where it came from (ADR-056). */
+export interface RecipeTag {
+  facet: 'occasion' | 'cuisine' | 'dish'
+  value: string
+  basis: 'provider' | 'rule'
+  detail: string
+}
 
 // ------------------------------------------------------------ Gordon (ADR-049)
 export interface ChatTurn { role: 'user' | 'assistant'; content: string }

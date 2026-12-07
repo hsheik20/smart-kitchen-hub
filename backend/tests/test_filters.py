@@ -87,8 +87,9 @@ def inv(*ids):
 @pytest.mark.parametrize("area, expected", [
     ("India", ["indian"]), ("Indian", ["indian"]), ("United States", ["american"]), ("American", ["american"]),
     ("Italian", ["italian", "mediterranean"]), ("Italy", ["italian", "mediterranean"]),
-    ("Turkish", ["mediterranean", "middle-eastern"]), ("Saudi Arabia", ["middle-eastern"]),
-    ("British", []), (None, []), ("", []), ("Lebanese", []),
+    ("Turkish", ["turkish", "mediterranean", "middle-eastern"]), ("Saudi Arabia", ["middle-eastern"]),
+    ("British", ["british"]), ("United Kingdom", ["british"]), ("Jamaican", ["caribbean"]), ("Cuba", ["caribbean", "latin-american"]),
+    ("Vietnam", ["vietnamese", "southeast-asian"]), (None, []), ("", []), ("Lebanese", []), ("Polish", []),
 ])
 def test_area_maps_to_cuisines_in_either_spelling(area, expected):
     assert cuisines_for_area(area) == expected
@@ -99,8 +100,22 @@ def test_category_maps_to_meal_type():
     assert meal_types_for_category("Miscellaneous") == [] and meal_types_for_category(None) == []
 
 
-def test_groups_query_at_most_six_countries():
-    assert all(len(countries) <= 6 for _, countries, _ in CUISINES.values())
+def test_live_browse_queries_at_most_six_countries_per_cuisine():
+    import httpx
+    from app.discovery import DiscoveryFilters, MAX_CUISINE_QUERIES
+    from app.providers import TheMealDBProvider
+    assert MAX_CUISINE_QUERIES == 6
+    # The owner-approved groups (Dec 4) are unchanged; larger groups (Dec 6) are cut to six for live queries.
+    assert CUISINES["mediterranean"][1] == ["Spain", "Turkey", "Italy", "Greece", "Tunisia", "Morocco"]
+    assert CUISINES["middle-eastern"][1] == ["Turkey", "Saudi Arabia", "Egypt", "Syria"]
+    for cuisine, (_, countries, _) in CUISINES.items():
+        calls = []
+        def handler(req):
+            calls.append(req.url.params.get("a"))
+            return httpx.Response(200, json={"meals": None})
+        p = TheMealDBProvider(client=httpx.Client(transport=httpx.MockTransport(handler)))
+        p.candidates([], DiscoveryFilters(cuisine=cuisine))
+        assert [c for c in calls if c] == countries[:6], cuisine
 
 
 def test_unknown_cuisine_is_rejected_at_the_api():

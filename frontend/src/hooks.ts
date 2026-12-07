@@ -36,9 +36,10 @@ export function useMatches(opts: { applyTimeFilter: boolean } = { applyTimeFilte
     assume_staples: prefs.assumeStaples,
     max_minutes: opts.applyTimeFilter ? prefs.maxMinutes : null,
     servings: prefs.servings,
-    // Meal type and cuisine narrow the Recipes list only; single-recipe views turn them off with the time filter.
-    meal_type: opts.applyTimeFilter ? prefs.mealType ?? null : null,
+    // Occasion, cuisine and dish narrow the Recipes list only; single-recipe views turn them off with the time filter.
     cuisine: opts.applyTimeFilter ? prefs.cuisine ?? null : null,
+    occasion: opts.applyTimeFilter ? prefs.occasion ?? null : null,
+    dish: opts.applyTimeFilter ? prefs.dish ?? null : null,
   }
   return useAsync(() => api.match(body), [JSON.stringify(body)])
 }
