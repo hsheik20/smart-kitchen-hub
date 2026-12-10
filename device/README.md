@@ -195,3 +195,13 @@ After a reboot, split screen becomes available as soon as the desktop is running
   4. Scan the same code again: it should say "already been used".
   5. Make a code and press Cancel: the phone should say "cancelled".
 
+## Recipe library (ADR-054, deployed Dec 9)
+- **Setting:** the last line in `~/.config/systemd/user/skh-backend.service.d/recipe-sources.conf` is `Environment=SKH_RECIPE_LIBRARY=/home/hsheik20k/.local/share/smart-kitchen-hub/recipes.sqlite3`. The folder is private (mode 700).
+- **Fill or refresh:** run `cd ~/smart-kitchen-hub/backend && .venv/bin/python -m app.library --db /home/hsheik20k/.local/share/smart-kitchen-hub/recipes.sqlite3 sync themealdb`.
+  - It needs internet and calls only TheMealDB's official API.
+  - On Dec 9 it took 31 s and stored 793 recipes.
+  - `status` shows what is stored.
+- **Code or catalog changes:** after an update, the backend rebuilds the stored recipes at startup, offline, so no new download is needed.
+- **Turn it off:** restore `recipe-sources.conf.bak-20261209-prelibrary`, then run `systemctl --user daemon-reload` and restart the backend. The app goes back to live TheMealDB.
+- **Full rollback:** follow `~/skh-backups/2026-12-09-pre-library/RESTORE.txt` (code `b13dc72`, settings, and the saved browser data with checksums).
+
