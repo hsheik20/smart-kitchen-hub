@@ -115,7 +115,9 @@ def test_live_browse_queries_at_most_six_countries_per_cuisine():
             return httpx.Response(200, json={"meals": None})
         p = TheMealDBProvider(client=httpx.Client(transport=httpx.MockTransport(handler)))
         p.candidates([], DiscoveryFilters(cuisine=cuisine))
-        assert [c for c in calls if c] == countries[:6], cuisine
+        # Queries run in parallel threads, so only which countries are asked (not their order) is fixed.
+        asked = [c for c in calls if c]
+        assert sorted(asked) == sorted(countries[:6]) and len(asked) == len(set(asked)), cuisine
 
 
 def test_unknown_cuisine_is_rejected_at_the_api():
