@@ -153,6 +153,8 @@ Backup taken before the Dec 4 Gordon deployment (commit `d24ecc8`): `~/skh-backu
 - **Check:** `curl -s http://127.0.0.1:8000/api/assistant/status` should report `"real_available": true`. The first real question confirms the model is available to the key; an unavailable model shows a clear error.
 
 ## Split-screen cooking, "Cook from the original" (ADR-050)
+
+After a reboot, split screen becomes available as soon as the desktop is running, with no backend restart. The backend looks for the desktop each time split screen is used (ADR-057, Dec 9).
 **Status Dec 5:** implemented on the Mac, not yet deployed. The labwc rule below is still the **temporary** experiment from Dec 4: the owner decides whether it stays after the touch check.
 - **Window rule** (in `~/.config/labwc/rc.xml`, inside `<windowRules>`): the side window uses the browser profile directory `SKHOriginal`, so its app_id ends in `-SKHOriginal`.
   ```xml

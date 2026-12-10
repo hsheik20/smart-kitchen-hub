@@ -183,11 +183,16 @@ class SideWindow:
     def __init__(self, *, enabled: bool, browser: Optional[str], profile_dir: Path,
                  display: Optional[tuple[str, str]], launcher: Launcher = _popen,
                  find_pids: Optional[Callable[[], list[int]]] = None,
-                 kill_pid: Callable[[int, int], None] = os.kill, sleep: Callable[[float], None] = time.sleep):
+                 kill_pid: Callable[[int, int], None] = os.kill, sleep: Callable[[float], None] = time.sleep,
+                 find_display: Optional[Callable[[], Optional[tuple[str, str]]]] = None):
         self.configured = enabled
         self.browser = browser
         self.profile_dir = profile_dir
         self.display = display
+        # Looks for the desktop again whenever split screen is checked or opened (Dec 9). After a reboot the
+        # backend service starts a few seconds before the desktop, so a startup-only check left split screen
+        # off until the backend was restarted by hand.
+        self._find_display = find_display
         self._launch = launcher
         self._find_pids = find_pids or (lambda: profile_browser_pids(profile_dir))
         self._kill_pid = kill_pid
@@ -204,6 +209,8 @@ class SideWindow:
             return OFF_MESSAGE
         if not self.browser:
             return "Split-screen cooking needs Chromium, which wasn't found on this device."
+        if self._find_display is not None:
+            self.display = self._find_display()      # one socket check; follows the desktop starting or stopping
         if not self.display:
             return "Split-screen cooking needs the touchscreen desktop, which isn't running."
         return None
@@ -290,4 +297,5 @@ def side_window_from_env(env: Optional[dict[str, str]] = None) -> SideWindow:
     browser = (shutil.which("chromium") or shutil.which("chromium-browser")) if enabled else None
     config_home = Path(env.get("XDG_CONFIG_HOME") or Path.home() / ".config")
     return SideWindow(enabled=enabled, browser=browser, profile_dir=config_home / "skh-original",
-                      display=find_wayland(env) if enabled else None)
+                      display=find_wayland(env) if enabled else None,
+                      find_display=(lambda: find_wayland(env)) if enabled else None)

@@ -813,3 +813,25 @@ Status: implemented and tested on the Mac (owner-approved rules, Dec 6, SKH-37c)
 - Snack is sparse.
 - Vegetarian is a mixed TheMealDB category that includes salads and side-like dishes, which all get lunch and dinner.
 - Possible further cuisines.
+
+## ADR-057 — Split screen looks for the desktop when it's used, not only at startup (Dec 9, 2026)
+Status: implemented and tested (owner-approved Dec 9, option A). This fixes a bug in ADR-050.
+
+**Bug:**
+- After a reboot, the backend service started at 22:10:41 and the desktop (labwc) at 22:10:46.
+- `side_window_from_env()` looked for the desktop's Wayland socket only once, at startup.
+- So split screen stayed off ("needs the touchscreen desktop, which isn't running") until the backend was restarted by hand.
+- It worked on Dec 6 only because the backend had been restarted after boot.
+
+**Fix:**
+- `SideWindow` takes a `find_display` function and calls it whenever split screen is checked or opened. It costs one socket check.
+- This also follows the desktop if it stops or restarts.
+- Nothing else changes: the same socket rules (`find_wayland`), the same fixed argument list and minimal environment, and `SKH_SPLIT=on` is still required.
+- With split screen off, the desktop is never looked for.
+
+**Tests:** 3 new regression tests, all of which fail on the old code:
+- a desktop that appears after the backend started;
+- a real Unix socket created after `side_window_from_env()` ran;
+- the off setting never looks for a desktop.
+
+Backend 904 passed, including Gordon's 39.

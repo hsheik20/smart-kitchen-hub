@@ -156,6 +156,45 @@ def test_find_wayland_needs_the_session_socket():
         shutil.rmtree(short, ignore_errors=True)
 
 
+def test_desktop_that_starts_after_the_backend_is_found_without_a_restart(tmp_path):
+    # Reboot regression (Dec 9): the service started at 22:10:41, the desktop at 22:10:46.
+    desktop = {"socket": None}
+    launcher = Launcher()
+    sw = SideWindow(enabled=True, browser="/usr/bin/chromium", profile_dir=tmp_path / "skh-original", display=None,
+                    launcher=launcher, find_pids=lambda: [], kill_pid=lambda pid, sig: None, sleep=lambda s: None,
+                    find_display=lambda: desktop["socket"])
+    assert sw.status().enabled is False and "desktop" in sw.status().message
+    with pytest.raises(SideWindowError) as e:
+        sw.open("themealdb:1", URL)
+    assert e.value.status == 503 and launcher.calls == []
+    desktop["socket"] = ("/run/user/1000", "wayland-0")          # the desktop is up now
+    assert sw.status().enabled is True
+    assert sw.open("themealdb:1", URL).open is True
+    assert launcher.calls[0][1]["WAYLAND_DISPLAY"] == "wayland-0"
+    sw.close()
+    desktop["socket"] = None                                      # desktop gone again: reported, nothing launched
+    assert sw.status().enabled is False
+
+
+def test_from_env_finds_a_desktop_socket_created_after_startup():
+    short = Path(tempfile.mkdtemp(prefix="skh", dir="/tmp"))   # Unix socket paths must be short (macOS)
+    s = socket.socket(socket.AF_UNIX)
+    try:
+        sw = side_window_from_env({"SKH_SPLIT": "on", "XDG_RUNTIME_DIR": str(short), "XDG_CONFIG_HOME": str(short)})
+        if sw.browser is None:
+            sw.browser = "/usr/bin/chromium"                       # a Mac without Chromium on PATH
+        assert sw.status().enabled is False
+        s.bind(str(short / "wayland-0"))
+        assert sw.status().enabled is True and sw.display == (str(short), "wayland-0")
+    finally:
+        s.close()
+        shutil.rmtree(short, ignore_errors=True)
+
+
+def test_off_setting_never_looks_for_a_desktop():
+    assert side_window_from_env({"SKH_SPLIT": "off"})._find_display is None
+
+
 # ------------------------------------------------------------------ opening
 def test_open_uses_a_fixed_argument_list_and_a_minimal_environment(tmp_path, monkeypatch):
     monkeypatch.setenv("ANTHROPIC_API_KEY", "secret-should-not-leak")
