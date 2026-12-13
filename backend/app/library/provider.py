@@ -49,3 +49,32 @@ class StoredFirstProvider:
         return SourceStatus(provider=self.id, name=self.name, state="ok", recipe_count=s.recipes,
                             message=f"{s.recipes} {self.name} recipes stored on this Hub (work offline), "
                                     f"downloaded {_date(s.last_retrieved)}")
+
+
+class StoredOnlyProvider:
+    """A source the Hub only ever reads from the recipe library (Wikibooks, ADR-058): no live API calls while
+    cooking. Off (with a reason) when there is no library or nothing has been downloaded."""
+
+    def __init__(self, provider_id: str, name: str, library: Optional[RecipeLibrary]):
+        self.id, self.name, self._library = provider_id, name, library
+
+    def _stored(self) -> bool:
+        return self._library is not None and self._library.has(self.id)
+
+    def candidates(self, ingredient_ids: list[str], filters: Optional[DiscoveryFilters] = None) -> list[Recipe]:
+        return self._library.candidates(self.id, ingredient_ids, filters) if self._stored() else []   # type: ignore[union-attr]
+
+    def get(self, local_id: str) -> Optional[Recipe]:
+        return self._library.get(f"{self.id}:{local_id}") if self._library is not None else None
+
+    def status(self) -> SourceStatus:
+        if self._library is None:
+            return SourceStatus(provider=self.id, name=self.name, state="off",
+                                message=f"{self.name} needs the recipe library on this Hub (SKH_RECIPE_LIBRARY).")
+        if not self._stored():
+            return SourceStatus(provider=self.id, name=self.name, state="off",
+                                message=f"No {self.name} recipes are stored on this Hub yet.")
+        s = self._library.summary(self.id)
+        return SourceStatus(provider=self.id, name=self.name, state="ok", recipe_count=s.recipes,
+                            message=f"{s.recipes} {self.name} recipes stored on this Hub (work offline), "
+                                    f"downloaded {_date(s.last_retrieved)}")

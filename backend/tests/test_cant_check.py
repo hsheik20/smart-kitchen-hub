@@ -33,7 +33,7 @@ def status(m, name):
 
 # ------------------------------------------------------------------ catalog
 def test_catalog_size_and_unique_ids():
-    # ~30 since M4.2; 130 since SKH-37b (Dec 6, ADR-055).
+    # ~30 since M4.2; 130 since SKH-37b (Dec 6, ADR-055); 142 since SKH-41 (Dec 13, ADR-058).
     assert 120 <= len(INGREDIENTS) <= 150 and len(BY_ID) == len(INGREDIENTS)
 
 

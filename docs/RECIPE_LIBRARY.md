@@ -79,6 +79,17 @@ Checked against full matching on 6 kitchens (ADR-055).
 - The database file stays on the device. `*.sqlite3` and its WAL files are git-ignored, and the file is never redistributed.
 - Attribution is unchanged: the provider page and the original source link.
 
+## Wikibooks Cookbook (ADR-058; imported on the Mac Dec 13, not on the Pi)
+- **Source:** baking recipes, **CC BY-SA 4.0**. Stored as raw page records: page id, title, revision, categories, wikitext and the baking category each was found through. Recipes are derived offline, like TheMealDB's.
+- **IDs:** `wikibooks:<pageid>`. The source link is the exact revision; the licence note names "Wikibooks contributors" and links the page history. Images are never used.
+- **Check before importing:** `python -m app.library --db … sync wikibooks --dry-run` downloads through the official API and prints the usable count and rejection reasons, storing nothing.
+  - `--limit N` and `--titles-file F` fetch only part of the set; such a download is marked incomplete.
+  - Without `--dry-run`, the recipes are stored.
+- **Turn on:** add `wikibooks` to `SKH_RECIPE_SOURCES`. Without the library, or before a download, the source reports "off" with the reason.
+- **Mac library (Dec 13):** `~/.local/share/smart-kitchen-hub/recipes.sqlite3`, the same path as on the Pi. It holds 1,434 recipes (TheMealDB 793, Wikibooks 641) in 16.6 MB. The full `sync wikibooks` took 2 min 8 s: 647 pages in 76 requests, 641 stored, 6 rejected.
+- **Quality gate:** at least 2 usable steps, and at least 3 ingredient lines, or 2 when the Ingredients section is a complete bulleted list.
+- **Baking types:** come from Wikibooks' categories, except that pancakes, waffles and crêpes are not shown under Bread, and fried or steamed dishes are not shown under any Baking filter, unless Wikibooks also files them as bread or as baked (ADR-058).
+
 ## Moving to PostgreSQL later (Supabase or Neon)
 Nothing in discovery, filtering, matching or ranking changes. Steps:
 1. **Write a second repository.** Add `PostgresRecipeRepository` implementing `RecipeRepository`, for example with psycopg.

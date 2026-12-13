@@ -477,10 +477,12 @@ await check('cuisine sheet: 19 large choices with regions labelled; sample recip
   r.push(await ev(`__t.all('.recipe-card').length`))
   return r
 }, (v) => v[0] === 19 && v[1] === 5 && v[2] >= 44 && v[3] === 0 && v[4] === 'Cuisine: Indian' && v[5] > 0 && v[6] === 4)
-await check('dish sheet: Rice keeps the 2 sample rice dishes (title rule); the recipe page says where each tag came from', async () => {
+await check('dish sheet: Rice keeps the 2 sample rice dishes (title rule); a Baking group lists the 7 baking types; the recipe page says where each tag came from', async () => {
   await ev(`__t.q('.dish-btn').click()`); await sleep(300)
   const opts = await ev(`__t.all('.cuisine-chip').map(b=>b.textContent)`)
   const hint = await ev(`__t.q('.sheet .hint').textContent`)
+  const baking = await ev(`(()=>{const h=[...document.querySelectorAll('.dish-heading')].find(x=>x.textContent==='Baking'); return h ? [...h.parentElement.querySelectorAll('.cuisine-chip')].map(b=>b.textContent).join('|') : ''})()`)
+  if (baking !== 'Bread|Cake|Cookies|Pastries|Pies & Tarts|Muffins & Scones|Brownies & Bars') throw new Error('Baking group: ' + baking)
   await ev(`__t.all('.cuisine-chip').find(b=>b.textContent==='Rice').click()`); await sleep(700)
   const r = [opts.length, /Vegetarian and vegan are the source/.test(hint), await ev(`__t.all('.recipe-card').length`), await ev(`__t.q('.dish-btn').textContent.trim()`)]
   await hash('#/recipe/seed%3Azucchini-rice'); await sleep(700)
@@ -490,7 +492,7 @@ await check('dish sheet: Rice keeps the 2 sample rice dishes (title rule); the r
   await ev(`__t.all('.cuisine-chip').find(b=>b.textContent==='Any dish').click()`); await sleep(600)
   r.push(await ev(`__t.all('.recipe-card').length`))
   return r
-}, (v) => v[0] === 17 && v[1] && v[2] === 2 && v[3] === 'Dish: Rice' && v[4].includes('Rice (title says "rice")')
+}, (v) => v[0] === 24 && v[1] && v[2] === 2 && v[3] === 'Dish: Rice' && v[4].includes('Rice (title says "rice")')
   && v[4].includes('Dinner (main dish (marked as a main))') && v[5] === 4)
 await shot('28-filters'); await measure('filters')
 

@@ -9,7 +9,7 @@ export const OCCASIONS: { id: Occasion; label: string }[] = [
   { id: 'snack', label: 'Snack' },
 ]
 
-export const DISHES: { id: Dish; label: string }[] = [
+export const DISHES: { id: Dish; label: string; group?: 'baking' }[] = [
   { id: 'pasta', label: 'Pasta' },
   { id: 'noodles', label: 'Noodles' },
   { id: 'rice', label: 'Rice' },
@@ -26,6 +26,14 @@ export const DISHES: { id: Dish; label: string }[] = [
   { id: 'dessert', label: 'Dessert' },
   { id: 'side', label: 'Sides' },
   { id: 'starter', label: 'Starters' },
+  // Baking (SKH-41, ADR-058): same Dish filter, shown under its own heading.
+  { id: 'bread', label: 'Bread', group: 'baking' },
+  { id: 'cake', label: 'Cake', group: 'baking' },
+  { id: 'cookies', label: 'Cookies', group: 'baking' },
+  { id: 'pastry', label: 'Pastries', group: 'baking' },
+  { id: 'pie', label: 'Pies & Tarts', group: 'baking' },
+  { id: 'muffins', label: 'Muffins & Scones', group: 'baking' },
+  { id: 'brownies', label: 'Brownies & Bars', group: 'baking' },
 ]
 
 export const CUISINES: { id: string; label: string; group?: string }[] = [

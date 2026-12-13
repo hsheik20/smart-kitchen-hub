@@ -2,7 +2,7 @@
 
 Covers the ingredients used by the original sample recipes plus common
 groceries (M4.2, ~30 items) and, since SKH-37b (Dec 6, 2026), the most frequent
-ingredients in TheMealDB's catalog (130 items in total). Unmapped text is reported back to the caller,
+ingredients in TheMealDB's catalog (130 items), and since SKH-41 (Dec 13) 12 baking ingredients (142 in total). Unmapped text is reported back to the caller,
 never dropped. Matching is exact after cleaning, with one narrow plural
 fallback (see `lookup_id`); there is no fuzzy matching.
 """
@@ -152,6 +152,23 @@ INGREDIENTS: list[Ingredient] = [
     Ingredient(id="walnuts", name="walnuts", aliases=["walnut", "walnut halves"], category="pantry", default_unit="g"),
     Ingredient(id="peanuts", name="peanuts", aliases=["peanut", "roasted peanuts", "unsalted peanuts"], category="pantry", default_unit="g"),
     Ingredient(id="breadcrumbs", name="breadcrumbs", aliases=["bread crumbs", "dried breadcrumbs", "panko", "panko breadcrumbs"], category="pantry", default_unit="g"),
+    # SKH-41 (Dec 13, 2026, ADR-058): the baking ingredients most often left unlinked in the Wikibooks baking
+    # recipes. Same alias rule. Kept unlinked on purpose: plain "oats" and "oatmeal" (rolled, quick, steel-cut
+    # or ground), quick or instant oats, white/milk/dark chocolate chips, sour milk, lard, black treacle,
+    # corn syrup, polenta, self-rising cornmeal, and "vanilla" without its form. Yolks and whites are their own
+    # ingredients: whole eggs never count as them, and they never count as eggs.
+    Ingredient(id="buttermilk", name="buttermilk", aliases=["cultured buttermilk"], category="dairy", default_unit="ml"),
+    Ingredient(id="shortening", name="shortening", aliases=["vegetable shortening", "white vegetable shortening", "solid vegetable shortening"], category="pantry", default_unit="g"),
+    Ingredient(id="margarine", name="margarine", aliases=["hard margarine", "soft margarine", "baking margarine"], category="dairy", default_unit="g"),
+    Ingredient(id="chocolate-chips", name="chocolate chips", aliases=["chocolate chip", "semi-sweet chocolate chips", "semisweet chocolate chips", "semi sweet chocolate chips", "mini chocolate chips", "mini-chocolate chips", "miniature chocolate chips", "chocolate morsels", "semi-sweet chocolate morsels"], category="pantry", default_unit="g"),
+    Ingredient(id="rolled-oats", name="rolled oats", aliases=["rolled oat", "old-fashioned oats", "old fashioned oats", "old-fashioned rolled oats", "jumbo oats"], category="grain", default_unit="g"),
+    Ingredient(id="cornmeal", name="cornmeal", aliases=["corn meal", "yellow cornmeal", "white cornmeal", "yellow corn meal", "white corn meal", "fine cornmeal", "fine yellow cornmeal"], category="pantry", default_unit="g"),
+    Ingredient(id="molasses", name="molasses", aliases=["light molasses", "dark molasses", "unsulphured molasses", "unsulfured molasses"], category="pantry", default_unit="ml"),
+    Ingredient(id="cream-of-tartar", name="cream of tartar", aliases=[], category="pantry", default_unit="g"),
+    Ingredient(id="pecans", name="pecans", aliases=["pecan", "pecan halves", "pecan pieces", "pecan nuts"], category="pantry", default_unit="g"),
+    Ingredient(id="golden-syrup", name="golden syrup", aliases=[], category="pantry", default_unit="ml"),
+    Ingredient(id="egg-yolk", name="egg yolk", aliases=["egg yolks", "yolk", "yolks"], category="protein", default_unit="each"),
+    Ingredient(id="egg-white", name="egg white", aliases=["egg whites"], category="protein", default_unit="each"),
     # Grains and pastry
     Ingredient(id="rice-noodles", name="rice noodles", aliases=["rice stick noodles", "flat rice noodles"], category="grain", default_unit="g"),
     Ingredient(id="puff-pastry", name="puff pastry", aliases=["ready-rolled puff pastry", "all-butter puff pastry"], category="grain", default_unit="g"),

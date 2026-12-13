@@ -104,7 +104,11 @@ DISHES: dict[str, str] = {
     "pasta": "Pasta", "noodles": "Noodles", "rice": "Rice", "soup": "Soup", "salad": "Salad", "curry": "Curry",
     "chicken": "Chicken", "beef": "Beef", "lamb": "Lamb", "pork": "Pork", "seafood": "Seafood",
     "vegetarian": "Vegetarian", "vegan": "Vegan", "dessert": "Dessert", "side": "Sides", "starter": "Starters",
+    # Baking (SKH-41, ADR-058): shown under a "Baking" heading in the same Dish filter.
+    "bread": "Bread", "cake": "Cake", "cookies": "Cookies", "pastry": "Pastries", "pie": "Pies & Tarts",
+    "muffins": "Muffins & Scones", "brownies": "Brownies & Bars",
 }
+BAKING_DISHES = ["bread", "cake", "cookies", "pastry", "pie", "muffins", "brownies"]
 
 from dataclasses import dataclass  # noqa: E402
 

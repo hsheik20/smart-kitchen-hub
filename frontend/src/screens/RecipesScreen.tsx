@@ -161,15 +161,21 @@ export function RecipesScreen() {
       )}
       {sheet === 'dish' && (
         <Sheet title="Choose a dish" onClose={() => setSheet(null)}>
-          <div className="cuisine-grid" role="radiogroup" aria-label="Dish">
-            {[{ id: null as string | null, label: 'Any dish' }, ...DISHES].map((d) => (
-              <button key={d.id ?? 'any'} type="button" role="radio" aria-checked={dish === d.id}
-                className={`chip cuisine-chip${dish === d.id ? ' on' : ''}`}
-                onClick={() => { setPrefs({ dish: d.id as typeof dish }); setSheet(null) }}>
-                <span>{d.label}</span>
-              </button>
-            ))}
-          </div>
+          {[{ heading: null as string | null, items: [{ id: null as string | null, label: 'Any dish' }, ...DISHES.filter((d) => !d.group)] },
+            { heading: 'Baking', items: DISHES.filter((d) => d.group === 'baking') }].map((sec) => (
+            <div key={sec.heading ?? 'dishes'} className="dish-section">
+              {sec.heading && <h3 className="dish-heading">{sec.heading}</h3>}
+              <div className="cuisine-grid" role="radiogroup" aria-label={sec.heading ?? 'Dish'}>
+                {sec.items.map((d) => (
+                  <button key={d.id ?? 'any'} type="button" role="radio" aria-checked={dish === d.id}
+                    className={`chip cuisine-chip${dish === d.id ? ' on' : ''}`}
+                    onClick={() => { setPrefs({ dish: d.id as typeof dish }); setSheet(null) }}>
+                    <span>{d.label}</span>
+                  </button>
+                ))}
+              </div>
+            </div>
+          ))}
           <p className="hint">Dish types come from the recipe source’s category or a reviewed rule on the title (for example “soup”). Vegetarian and vegan are the source’s own labels: check the ingredients if it matters.</p>
         </Sheet>
       )}

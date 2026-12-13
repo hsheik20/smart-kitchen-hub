@@ -528,6 +528,8 @@ input[type="checkbox"], input[type="radio"] { width: 26px; height: 26px; flex: n
 .discover-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin-bottom: 10px; }
 .cuisine-btn.on { border-color: var(--olive); color: var(--olive-ink); font-weight: 600; }
 .discover-pickers { display: flex; flex-wrap: wrap; gap: 8px; }
+.dish-section + .dish-section { margin-top: 14px; }
+.dish-heading { font-size: 1rem; margin: 0 0 8px; }
 .recipe-tags { margin: 6px 0 0; }
 .recipe-tags .tag-basis { color: var(--muted, #6b6b6b); font-size: 0.85em; }
 .cuisine-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }

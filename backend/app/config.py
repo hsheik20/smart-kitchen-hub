@@ -65,7 +65,7 @@ def static_dir() -> Path | None:
     return parse_static_dir(os.environ.get("SKH_STATIC_DIR"))
 
 
-KNOWN_RECIPE_SOURCES = {"themealdb", "tinyplates"}
+KNOWN_RECIPE_SOURCES = {"themealdb", "tinyplates", "wikibooks"}   # wikibooks: library only (ADR-058)
 
 
 def parse_recipe_sources(raw: str | None) -> list[str]:

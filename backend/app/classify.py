@@ -15,7 +15,7 @@ Rules (owner-approved Dec 6, conservative):
 - Cuisine: only the provider's area or country field (discovery.cuisines_for).
 - Dish categories: the provider's category (Pasta, Chicken, Beef, Lamb, Pork, Seafood, Vegetarian, Vegan,
   Dessert, Side, Starter; a vegan dish is also vegetarian), plus title rules for pasta, noodles, rice, soup,
-  salad and curry (DISH_WORDS, with exclusions). Protein categories and vegetarian/vegan come only from the
+  salad and curry (DISH_WORDS, with exclusions), and baking types (BAKING_WORDS, SKH-41, ADR-058). Protein categories and vegetarian/vegan come only from the
   provider, never from a title or the ingredient list (the ingredient list can't prove a dish is meat-free).
 """
 from __future__ import annotations
@@ -59,6 +59,36 @@ def _words(title: str, words: Iterable[str]) -> Optional[str]:
     return None
 
 
+# Baking dish values from titles (SKH-41, ADR-058). Words that also name savoury dishes ("fish cake", "fish pie",
+# "cookies" as a garnish) count only when the source already calls the recipe a dessert (`dessert_only`).
+# Reviewed against all 793 TheMealDB titles on Dec 10 (tests/test_wikibooks.py pins the exclusions).
+BAKING_WORDS: dict[str, tuple[list[str], list[str], bool]] = {
+    "bread": (["bread", "breads", "loaf", "focaccia", "brioche", "bagel", "bagels", "naan", "flatbread", "flatbreads",
+               "cornbread", "buns"],
+              ["tomato bread", "bread omelette", "bread and butter", "bread sauce", "breadcrumbs", "bread pudding",
+               "wrapped in", "with bread", "bread with", "toasted flatbread", "pork buns", "steamed buns"], False),
+    "cake": (["cake", "cakes", "cheesecake", "cupcake", "cupcakes", "gateau", "gâteau", "torte"],
+             ["fish cake", "fish cakes", "crab cake", "crab cakes", "potato cake", "potato cakes", "rice cake"], True),
+    "cookies": (["cookie", "cookies", "shortbread", "biscotti", "snickerdoodles", "macaroons"],
+                ["cookie crust", "cookie base", "cookie crumbs"], True),
+    "pastry": (["pastry", "pastries", "croissant", "croissants", "strudel", "baklava", "eclair", "eclairs", "éclair",
+                "profiteroles", "turnover", "turnovers", "empanada", "empanadas"], [], False),
+    "pie": (["pie", "pies", "tart", "tarts", "tarte", "galette"], [], True),
+    "muffins": (["muffin", "muffins", "scone", "scones"], [], False),
+    "brownies": (["brownie", "brownies", "blondie", "blondies", "flapjack", "flapjacks", "traybake", "bars"], [], True),
+}
+
+
+def baking_title_tags(title: str, dessert: bool) -> list[RecipeTag]:
+    tags = []
+    for dish, (words, exclude, dessert_only) in BAKING_WORDS.items():
+        if dessert_only and not dessert:
+            continue
+        if (w := _words(title, words)) and not _words(title, exclude):
+            tags.append(RecipeTag(facet="dish", value=dish, basis="rule", detail=f'title says "{w}"'))
+    return tags
+
+
 def title_tags(title: str) -> list[RecipeTag]:
     """Rule-based tags from a title alone: breakfast/snack occasions and dish categories."""
     tags: list[RecipeTag] = []
@@ -91,6 +121,7 @@ def classify_mealdb(title: str, category: Optional[str], area: Optional[str], co
         tags.append(RecipeTag(facet="cuisine", value=c, basis="provider",
                               detail=f'TheMealDB area "{area}"' if area else f'TheMealDB country "{country}"'))
     tags += title_tags(title)
+    tags += baking_title_tags(title, dessert=cat == "Dessert")
     if cat in MAIN_CATEGORIES:
         tags += main_dish_occasions(tags, f'TheMealDB category "{cat}"')
     return dedupe(tags)

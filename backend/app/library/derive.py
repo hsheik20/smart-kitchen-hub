@@ -16,11 +16,13 @@ from typing import Any, Callable, Optional
 from ..catalog import BY_ID
 from ..models import Recipe
 from ..providers.mealdb_parse import PROVIDER_ID as MEALDB, meal_to_recipe
+from ..providers.wikibooks_parse import PROVIDER_ID as WIKIBOOKS, page_to_recipe
 from .repository import DerivedIngredient, DerivedRecipe, DerivedTag, SourceRecord
 
 DERIVATION_VERSION = "1"
 _APP = Path(__file__).resolve().parent.parent
 _INPUTS = ("catalog.py", "classify.py", "discovery.py", "models.py", "providers/ingredient_aliases.py", "providers/mealdb_parse.py",
+           "providers/wikibooks_parse.py",
            "providers/source_policy.py", "providers/source_policy.json", "library/derive.py")
 
 
@@ -51,9 +53,16 @@ def _themealdb(record: SourceRecord) -> Recipe:
     return meal_to_recipe(meal, datetime.fromisoformat(record.retrieved_at))
 
 
-# Providers whose data may be stored on disk (their terms allow it; ADR-054). Tiny Plates is not here:
-# its terms ask not to keep cached recipes forever.
-PARSERS: dict[str, Callable[[SourceRecord], Recipe]] = {MEALDB: _themealdb}
+def _wikibooks(record: SourceRecord) -> Recipe:
+    page = json.loads(record.payload)
+    if str(page.get("pageid")) != record.provider_recipe_id:
+        raise ValueError("stored page id doesn't match its record")
+    return page_to_recipe(page, datetime.fromisoformat(record.retrieved_at))
+
+
+# Providers whose data may be stored on disk (their terms allow it; ADR-054, ADR-058). Tiny Plates is not
+# here: its terms ask not to keep cached recipes forever.
+PARSERS: dict[str, Callable[[SourceRecord], Recipe]] = {MEALDB: _themealdb, WIKIBOOKS: _wikibooks}
 
 
 def to_recipe(record: SourceRecord) -> Recipe:

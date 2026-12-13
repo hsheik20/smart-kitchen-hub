@@ -8,14 +8,14 @@ import logging
 from typing import Optional
 
 from ..config import library_path
-from .provider import StoredFirstProvider
+from .provider import StoredFirstProvider, StoredOnlyProvider
 from .repository import RecipeRepository
 from .service import ImportRefused, RecipeLibrary
 from .sqlite_store import SQLiteRecipeRepository
 
 log = logging.getLogger(__name__)
 
-__all__ = ["ImportRefused", "RecipeLibrary", "RecipeRepository", "SQLiteRecipeRepository", "StoredFirstProvider",
+__all__ = ["ImportRefused", "RecipeLibrary", "RecipeRepository", "SQLiteRecipeRepository", "StoredFirstProvider", "StoredOnlyProvider",
            "library_from_env"]
 
 

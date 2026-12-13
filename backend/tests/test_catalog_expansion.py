@@ -35,7 +35,7 @@ def test_variants_link_to_the_same_ingredient(name, expected):
 
 @pytest.mark.parametrize("name", [
     # Made from an ingredient, or a different ingredient that looks similar
-    "Lemon Juice", "Lime Juice", "Lemon Zest", "Egg Yolks", "Egg White", "Brown Rice", "Egg Noodles",
+    "Lemon Juice", "Lime Juice", "Lemon Zest", "Brown Rice", "Egg Noodles",
     "Chicken Stock Cube", "Vegetable Stock Cube", "Onion Salt", "Peanut Butter",
     # Ambiguous names: "corn flour" means cornstarch in the UK but finely ground cornmeal in the US;
     # "plum tomatoes" may be fresh or tinned; "vanilla" may be extract or a pod; "chili" may be the spice.
@@ -56,6 +56,8 @@ def test_look_alikes_and_ambiguous_names_stay_unlinked(name):
     ("Chilli Flakes", "chilli"), ("Chilli Powder", "chilli"), ("Red Pepper Flakes", "bell-pepper"), ("Cayenne Pepper", "black-pepper"),
     ("Greek Yogurt", "yogurt"), ("Parmesan", "cheese"), ("Cream Cheese", "cheese"), ("Condensed Milk", "milk"),
     ("White Wine Vinegar", "white-wine"), ("Sour Cream", "double-cream"), ("Pita Bread", "bread"),
+    ("Egg Yolks", "egg"), ("Egg White", "egg"), ("Buttermilk", "milk"), ("Margarine", "butter"),
+    ("Chocolate Chips", "dark-chocolate"), ("Cornmeal", "flour"), ("Golden Syrup", "sugar"),
 ])
 def test_products_never_count_as_their_base_ingredient(name, never):
     got = map_ingredient(name)
@@ -81,3 +83,33 @@ def test_every_alias_resolves_to_its_own_entry():
 def test_catalog_ids_are_stable_slugs():
     import re
     assert all(re.fullmatch(r"[a-z]+(-[a-z]+)*", i) for i in BY_ID)
+
+
+# ------------------------------------------------------------------ SKH-41 baking ingredients (Dec 13, ADR-058)
+@pytest.mark.parametrize("name,expected", [
+    ("Buttermilk", "buttermilk"), ("Cultured Buttermilk", "buttermilk"), ("Shortening", "shortening"),
+    ("Vegetable Shortening", "shortening"), ("Margarine", "margarine"), ("Chocolate Chips", "chocolate-chips"),
+    ("Semi-sweet Chocolate Chips", "chocolate-chips"), ("Rolled Oats", "rolled-oats"), ("Old-fashioned Oats", "rolled-oats"),
+    ("Cornmeal", "cornmeal"), ("White Cornmeal", "cornmeal"), ("Fine Yellow Cornmeal", "cornmeal"), ("Molasses", "molasses"),
+    ("Dark Molasses", "molasses"), ("Cream Of Tartar", "cream-of-tartar"), ("Pecans", "pecans"), ("Pecan Nuts", "pecans"),
+    ("Golden Syrup", "golden-syrup"), ("Egg Yolks", "egg-yolk"), ("Egg Yolk", "egg-yolk"), ("Egg White", "egg-white"),
+    ("Egg Whites", "egg-white"),
+])
+def test_baking_ingredients_link(name, expected):
+    assert map_ingredient(name) == expected
+
+
+@pytest.mark.parametrize("name", [
+    # Ambiguous form: "vanilla" (extract, paste, pod or sugar?), "oats"/"oatmeal" (rolled, quick, steel-cut, ground?)
+    "Vanilla", "Vanilla Bean", "Vanilla Paste", "Vanilla Sugar", "Oats", "Oatmeal", "Porridge Oats", "Quick Oats",
+    # A different ingredient or product that looks similar
+    "White Chocolate Chips", "Milk Chocolate Chips", "Sour Milk", "Lard", "Black Treacle", "Corn Syrup", "Maple Syrup",
+    "Pomegranate Molasses", "Blackstrap Molasses", "Polenta", "Self-rising Cornmeal", "Vegan Margarine",
+    "Buttermilk Pancake Mix", "White", "Whites", "Chocolate Chip Cookies", "Pecan Pie",
+])
+def test_ambiguous_and_look_alike_baking_names_stay_unlinked(name):
+    assert map_ingredient(name) is None
+
+
+def test_whole_eggs_and_their_parts_are_separate_ingredients():
+    assert {map_ingredient("Eggs"), map_ingredient("Egg Yolks"), map_ingredient("Egg Whites")} == {"egg", "egg-yolk", "egg-white"}

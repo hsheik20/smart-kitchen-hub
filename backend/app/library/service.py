@@ -94,6 +94,18 @@ class RecipeLibrary:
         return ImportReport(provider=provider, fetched=len(good) + rejected, rejected=rejected, saved=saved,
                             removed_allowed=allow_remove, recipes=n)
 
+    def check_records(self, provider: str, records: Iterable[SourceRecord]) -> dict:
+        """Dry run: how many records would be stored, and why the others would be rejected. Stores nothing."""
+        usable, reasons = 0, {}
+        for rec in records:
+            try:
+                derive.derive(rec)
+                usable += 1
+            except ValueError as exc:
+                code = getattr(exc, "reason", "invalid")
+                reasons[code] = reasons.get(code, 0) + 1
+        return {"usable": usable, "rejected": sum(reasons.values()), "reasons": reasons}
+
     # ------------------------------------------------------------------ reading
     def has(self, provider: str) -> bool:
         return self.repo.summary(provider).recipes > 0

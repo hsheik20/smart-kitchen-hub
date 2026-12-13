@@ -835,3 +835,104 @@ Status: implemented and tested (owner-approved Dec 9, option A). This fixes a bu
 - the off setting never looks for a desktop.
 
 Backend 904 passed, including Gordon's 39.
+
+## ADR-058 — Wikibooks Cookbook as a stored baking provider (Dec 10, 2026)
+Status: implemented, tested and imported into the Mac library (owner-approved Dec 10 and Dec 13, SKH-41). Not deployed: the Pi's library, settings and database are unchanged until the owner approves deployment. The Dec 13 completion (shorter recipes, a catalog expansion, the category review and the full import) is at the end of this ADR.
+
+**Source and rights:**
+- The Wikibooks Cookbook is licensed **CC BY-SA 4.0**, confirmed from the site's own API (`meta=siteinfo`). We may store, display and adapt it if we:
+  - attribute it (title, "Wikibooks contributors", a link to the exact revision, a link to the page history, the licence);
+  - say what we changed;
+  - share our adapted version under the same licence.
+- **Images** are licensed separately and are never used.
+- The raw page text stays on the device: the library file is git-ignored and never redistributed.
+- **Tests use synthetic pages**, so no CC BY-SA text is in the repository.
+- The owner chose Wikibooks after an assessment of four sources (Dec 9):
+  - King Arthur Baking's terms ban scraping and reproduction;
+  - Sally's Baking Addiction refuses automated access;
+  - Joy of Baking requires written permission, apart from an undefined exception for students and non-profit educators.
+
+  None of the three is used.
+
+**Import** (`library/import_wikibooks.py`): the official MediaWiki API only.
+- **Etiquette:**
+  - User-Agent `SmartKitchenHub/0.6 (https://github.com/hsheik20/smart-kitchen-hub; student project; recipe importer)`, with the project's public repository as contact (owner-approved; no personal email);
+  - one request at a time, 1.5 s apart, `maxlag=5`;
+  - at most 50 pages per content request;
+  - a busy or error answer stops the run without retrying, and the result is marked incomplete, so nothing is removed.
+- **Pages:** the twelve baking categories ("Recipes for bread / flatbread / cake / cupcakes / cheesecake / cookies / pastries / pies and tarts / muffins / scones / brownies / bars") plus their direct subcategories.
+- **Stored per page:** page id, title, revision id and categories, the wikitext, and which baking category it was found through.
+- **IDs:** `wikibooks:<pageid>`. Page ids are stable across renames, and the stored revision id fixes exactly which text was adapted.
+
+**Parsing** (`providers/wikibooks_parse.py`): the same strict rules as TheMealDB (ADR-041, ADR-055).
+- **Catalog links:** an exact lookup of the ingredient's own wording, after removing the amount, unit, preparation words, anything in brackets, anything after a comma, "for …", and any alternative after "or". Wikibooks' wiki links name the *base* ingredient ("ground ginger" links to Ginger), so they are used only when the link's visible text is the ingredient name itself.
+- **Amounts:**
+  - Only a plain "number unit", or a number followed by the ingredient itself ("4 eggs").
+  - "1 cup plus 2 tbsp", ranges, "2 sticks", "1 dash" and "to taste" keep their wording with the amount unknown.
+  - Table recipes use the page's Count or Volume column; the Weight column, which those pages say they converted, is used only when it is a row's only amount.
+- **Lines:**
+  - The name and the measure are kept separate.
+  - Repeated ingredients merge as for TheMealDB, never adding mass to volume.
+  - "(optional)" marks a line optional, and "=== Dough ===" headings and table section rows become groups.
+- **Quality gate:** a Cookbook page that isn't a redirect or subpage, with **at least 2 usable steps** and **at least 3 ingredient lines**, or 2 when the list is complete (Dec 13, below). Rejections carry a reason code.
+- **Tags**, each with its source:
+  - Wikibooks' own categories give the baking type, breakfast, snack, dessert, vegetarian, vegan, starter, side and cuisine (national categories are mapped to our country list, so regional groups follow);
+  - "Main course recipes" gives lunch and dinner by the existing rule.
+
+**Baking filter values:** Bread, Cake, Cookies, Pastries, Pies & Tarts, Muffins & Scones, Brownies & Bars.
+- They are values of the **existing Dish filter**, shown under a "Baking" heading in the Dish sheet. There is no new filter system and no schema change.
+- **TheMealDB** gets them from reviewed title rules (`classify.BAKING_WORDS`). Cake, cookies, pies and brownies count only for TheMealDB's Dessert category, so "fish cake" and "fish pie" never do.
+  - A review of all 793 titles removed four false matches: pork buns, a dish "with toasted flatbread", "Bread with Tomato", and a cheesecake's "cookie crust".
+  - TheMealDB then has 92 baking-tagged recipes.
+
+**App:**
+- `StoredOnlyProvider` reads Wikibooks only from the library, with no live calls while cooking. It is "off" with a reason when there is no library or nothing has been downloaded.
+- It is turned on with `SKH_RECIPE_SOURCES=…,wikibooks`.
+- The CLI has `sync wikibooks [--dry-run] [--limit N] [--titles-file F]`.
+- Split screen opens the exact Wikibooks revision page ("provider", "Wikibooks Cookbook").
+
+**Measured (Dec 10)** with a dry run of all 647 listed pages (76 API requests in 126 s, no errors, stored nothing):
+- **Usable:** **636 (98%)**. Rejected: 10 with too few ingredients (an index page, a menu, a few unusual layouts, and three genuinely short recipes such as Two-Ingredient Brownies); 1 with too few steps.
+- **By type:** bread 242, cake 157, pastry 112, cookies 107, pie 78, muffins & scones 28, brownies & bars 24. 108 recipes have more than one type.
+- **Ingredient lines (5,559):** 65.9% linked, 79.7% with exact amounts. 524 recipes are at least half checkable; 58 are fully checkable.
+- **Recipe data:** servings given for 139 recipes, time for 162; on average 9.0 steps.
+- **Tags:** breakfast 58, dessert 269, vegetarian 140; 105 recipes have a cuisine.
+- **Manual review:** 40 recipes, 5 per baking type plus 5 table-layout pages. All are documented in `docs/evaluation/wikibooks-baking-review.md`. No false links remain, after fixing the issues the review found. An automated sweep of all 636 for risky wording also found none.
+- **End-to-end on the Mac** (a scratch library: TheMealDB 793 plus the 40 reviewed Wikibooks recipes):
+  - a baking kitchen gets a mixed ranking in 14–19 ms;
+  - all seven baking filters return only correctly tagged recipes;
+  - Cake + Breakfast works;
+  - attribution, guided cooking and split screen work.
+
+**Limitations (conservative):**
+- Ambiguous names stay "can't check": "vanilla" without its form, plain "oats" and "oatmeal", "nuts", white, milk and dark chocolate chips, and the other names listed in the catalog section below.
+- "X or Y" links only X.
+- Merged totals use the first line's unit.
+- Servings and times are often missing.
+
+**Completion (Dec 13, owner decisions of Dec 13):**
+- **Shorter recipes.** `MIN_INGREDIENTS` is now 2, but a list shorter than 3 must be complete: only bullet lines (headings and images aside), each of which became an ingredient (`complete_short_list`). A page with a table, prose or an unread line beside a 2-line list is still rejected. This admits Two-Ingredient Brownies and Marshmallow Rice Squares I, both with full instructions. A 1-line page (e.g. "meringue, as needed") is still rejected.
+- **Table layouts.** Two variants the parser missed are now read: a header row written after a `|-` line, and several tables under `=== … ===` sub-headings (each with its own header; the sub-heading becomes the group). This recovered Linzer Torte Bar Cookies, Rich Biscuits and Black Forest Cake II.
+- **Catalog (130 → 142),** same alias rule (same ingredient only; nothing is a staple):
+  - New entries: buttermilk, shortening, margarine, chocolate chips (semi-sweet and mini), rolled oats, cornmeal (yellow, white, fine), molasses (light, dark, unsulphured), cream of tartar, pecans, golden syrup, egg yolk and egg white.
+  - Kept unlinked on purpose: "vanilla" without extract or essence; vanilla bean, paste and sugar; plain "oats", "oatmeal", porridge, quick and instant oats; white, milk and dark chocolate chips; sour milk; lard; black treacle; corn syrup; maple syrup; pomegranate, date and blackstrap molasses; polenta; self-rising cornmeal; vegan margarine; "white" alone.
+  - Yolks and whites are separate ingredients: whole eggs never count as them, and they never count as eggs. The must-not-match list is in `tests/test_catalog_expansion.py`.
+- **Category review.** Wikibooks files pancakes, waffles and crêpes under flatbread, and lists fried and steamed dishes under its baking categories. Under our "Baking" heading these mislead, so, using Wikibooks' **own** categories and never title guesses:
+  - a page in "Recipes for pancakes / waffles / crêpes" doesn't get Bread unless it is also filed directly under bread or flatbread (dosa, lahoh and lefse keep it);
+  - a page in "Deep fried / Fried recipes", "Recipes for fritters" or "Steamed recipes" gets no baking type unless Wikibooks also lists it under "Baked recipes" (börek and pasties keep Pastries).
+
+  Tags are only withheld, never replaced; the categories stay in the stored record. 88 recipes (mostly pancakes, waffles and crêpes, plus doughnuts, fritters, fried dough and steamed breads) keep their other tags and stay in ordinary discovery, but appear under no Baking filter.
+- **Full import into the Mac library** (`~/.local/share/smart-kitchen-hub/recipes.sqlite3`, outside the repository). It started from the 793 stored TheMealDB records, which were kept as they were and rebuilt with the new catalog.
+  - **Download:** 647 pages listed and 647 downloaded in 76 requests (2 min 8 s), with no problems. **641 stored, 6 rejected:** 5 with too few ingredients (an index page, a menu, a page whose ingredients sit under "Procedures", a ratio-only Matzo page, and a 1-line meringue page) and 1 with no steps.
+  - **Library:** 1,434 recipes in total (793 TheMealDB, 641 Wikibooks); 16.6 MB.
+  - **Wikibooks by type:** bread 168, cake 159, cookies 108, pastry 98, pie 77, muffins & scones 28, brownies & bars 26.
+  - **Wikibooks lines (5,589):** linked 70.7% (65.8% before the catalog expansion), with exact amounts 80.9%. 553 recipes are at least half checkable and 82 fully checkable (523 and 51 before). Every line linked to a new entry was reviewed by hand, with no false links.
+  - **TheMealDB lines:** linked 80.9% (79.9% before); 143 recipes fully checkable (132 before).
+- **Verified through the API** with `SKH_RECIPE_SOURCES=themealdb,wikibooks`:
+  - **Coexistence:** both sources are "ok", and candidates are chosen per provider.
+  - **Ranking:** in six test kitchens (savory, baking and pantry, each with staples on and off), TheMealDB's results keep **exactly the same relative order** as with Wikibooks off. Discovery takes 22–66 ms on the Mac.
+  - **Filters:** all seven baking filters, Dessert, Soup and Cake + Breakfast return only correctly tagged recipes, with no pancakes under Bread.
+  - **Recipe pages:** Wikibooks recipes show the revision link, licence and adaptation note, and the guided-cooking endpoint serves them.
+- **Open before deployment:**
+  - **Ranking with a savory kitchen:** by the existing rules ("cook now" first), baking recipes whose checkable ingredients are all on hand (eggs, milk, butter) can top the list even when some of their lines can't be checked, e.g. "Cake Mix Cookies" (2 of 3 checkable). The rules are the owner's, so they are unchanged.
+  - **Size and speed on the Pi:** the library is 16.6 MB, against 8.5 MB now on the Pi, and query times there are unmeasured.

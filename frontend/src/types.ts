@@ -411,6 +411,7 @@ export type MealType = 'breakfast' | 'main' | 'dessert' | 'starter' | 'side'
 export type Occasion = 'breakfast' | 'lunch' | 'dinner' | 'snack'
 export type Dish = 'pasta' | 'noodles' | 'rice' | 'soup' | 'salad' | 'curry' | 'chicken' | 'beef' | 'lamb' | 'pork'
   | 'seafood' | 'vegetarian' | 'vegan' | 'dessert' | 'side' | 'starter'
+  | 'bread' | 'cake' | 'cookies' | 'pastry' | 'pie' | 'muffins' | 'brownies'
 /** One classification and where it came from (ADR-056). */
 export interface RecipeTag {
   facet: 'occasion' | 'cuisine' | 'dish'

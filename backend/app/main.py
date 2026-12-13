@@ -18,7 +18,7 @@ from .inventory import InventoryInputError, resolve_inventory
 from .matching import match_recipes
 from .guidance import Guidance, guidance_for
 from .discovery import DiscoveryFilters
-from .library import StoredFirstProvider, library_from_env
+from .library import StoredFirstProvider, StoredOnlyProvider, library_from_env
 from .assistant import (AssistantError, AssistantReply, AssistantRequest, AssistantStatus, Conversion, Gordon,
                         RateLimiter, assistant_status, convert_tool, gordon_from_env, simulated_reply)
 from .transfer import TransferInputError, plan_transfer
@@ -75,6 +75,8 @@ _LIBRARY = library_from_env()
 
 
 def _source(name: str):
+    if name == "wikibooks":     # read only from the library, never fetched while cooking (ADR-058)
+        return StoredOnlyProvider("wikibooks", "Wikibooks Cookbook", _LIBRARY)
     live = _ONLINE[name]()
     return StoredFirstProvider(live, _LIBRARY) if _LIBRARY is not None and name in _STORABLE else live
 
