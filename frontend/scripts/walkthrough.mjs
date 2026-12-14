@@ -513,12 +513,19 @@ await check('Clear filters: one tap resets meal, dish and time limit; servings, 
     await ev(`__t.q('.dish-btn').textContent.trim()`), (await ev(keep)) === before]
 }, (v) => v[0] === false && v[1] === 'Clear filters (3)' && v[2] >= 44 && v[3] === '[null,null,null,null]' && v[4] === false
   && v[5] === 4 && v[6] === 'Dish: Any' && v[7] === true)
-await check('recipe search: a touch-sized search field finds recipes by name, ✕ and Clear filters empty it, no match is explained; My Kitchen and grocery list unchanged', async () => {
+await check('recipe search: a touch-sized search field (text clear of the icon and ✕ at 1024×600) finds recipes by name, ✕ and Clear filters empty it, no match is explained; My Kitchen and grocery list unchanged', async () => {
   await hash('#/recipes'); await sleep(400)
   const keep = `(()=>{const s=__t.state(); return JSON.stringify([s.prefs.servings, s.prefs.assumeStaples, s.prefs.topN, s.inventory, s.groceries])})()`
   const before = await ev(keep)
   const field = await ev(`(()=>{const i=__t.q('#recipe-search'); return [i.type, i.offsetHeight, i.getAttribute('aria-label'), i.getBoundingClientRect().top < __t.q('.discover-bar').getBoundingClientRect().top]})()`)
   const type = async (v) => { await ev(`__t.set(__t.q('#recipe-search'), ${JSON.stringify(v)})`); await sleep(1000) }
+  // At the Pi's 1024×600: text and placeholder start right of the icon and end left of the ✕ (Dec 15 fix)
+  await viewport(1024, 600); await sleep(300)
+  await type('chocolate chip cookies with walnuts and raisins')
+  const gap = await ev(`(()=>{const i=__t.q('#recipe-search'), cs=getComputedStyle(i), r=i.getBoundingClientRect(),
+    ic=__t.q('.recipe-search-icon').getBoundingClientRect(), x=__t.q('.recipe-search-clear').getBoundingClientRect();
+    return [Math.round(r.left+parseFloat(cs.paddingLeft)-ic.right), Math.round(x.left-(r.right-parseFloat(cs.paddingRight)))]})()`)
+  await viewport(1280, 720); await sleep(300)
   await type('zucchini')
   const found = [await ev(`__t.all('.recipe-card h2').map(h=>h.textContent).join('|')`), await ev(`__t.state().prefs.query`)]
   await ev(`__t.q('.recipe-search-clear').click()`); await sleep(800)
@@ -530,8 +537,8 @@ await check('recipe search: a touch-sized search field finds recipes by name, �
   await type('pizza')
   const none = [await ev(`__t.q('.empty h2')?.textContent ?? ''`), await ev(`__t.q('.empty p')?.textContent.replace(/\\s+/g,' ') ?? ''`)]
   await ev(`__t.q('.recipe-search-clear').click()`); await sleep(800)
-  return [...field, ...found, ...cleared, ...withRice, ...afterClear, ...none, (await ev(keep)) === before]
-}, (v) => v[0] === 'search' && v[1] >= 44 && v[2] === 'Search recipes by name' && v[3] === true
+  return [...field, ...found, ...cleared, ...withRice, ...afterClear, ...none, (await ev(keep)) === before, ...gap]
+}, (v) => v[17] >= 8 && v[18] >= 0 && v[0] === 'search' && v[1] >= 44 && v[2] === 'Search recipes by name' && v[3] === true
   && v[4].includes('Garlic Zucchini Rice') && !v[4].includes('Sweet Potato') && v[5] === 'zucchini'
   && v[6] === '' && v[7] === null && v[8] === 4 && v[9] === 2 && v[10] === 'Clear filters (1)'
   && v[11] === '' && v[12] === null && v[13] === 4

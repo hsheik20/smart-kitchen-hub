@@ -530,7 +530,7 @@ input[type="checkbox"], input[type="radio"] { width: 26px; height: 26px; flex: n
 .discover-pickers { display: flex; flex-wrap: wrap; gap: 8px; }
 .clear-filters { gap: 6px; border: 1px solid var(--line); }
 .recipe-search { position: relative; display: flex; flex-wrap: wrap; align-items: center; margin-bottom: 10px; }
-.recipe-search input { padding-left: 46px; padding-right: 52px; font-size: 1.02rem; }
+.recipe-search input#recipe-search { padding-left: 48px; padding-right: 58px; font-size: 1.02rem; }   /* id: outranks the global input padding (Dec 15) */
 .recipe-search input::-webkit-search-cancel-button { display: none; }
 .recipe-search-icon { position: absolute; left: 14px; top: calc(var(--touch) / 2 - 11px); color: var(--muted, #6b6a5e); pointer-events: none; }
 .recipe-search-clear { position: absolute; right: 2px; top: 0; min-width: var(--touch); min-height: var(--touch); padding: 0; }
