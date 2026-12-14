@@ -31,20 +31,21 @@ provider.py           StoredFirstProvider: library first, live provider as fallb
 
 How a search flows: discovery calls `RecipeRegistry.candidates()`, then `StoredFirstProvider`, then `RecipeLibrary.candidates()`, then `RecipeRepository.find_candidates()`. That returns ids, which are loaded as `Recipe` objects, and `matching.py` ranks them. The database only preselects candidates. It never decides the final order.
 
-## Schema (version 3)
+## Schema (version 4)
 | Table | Key | Purpose |
 |---|---|---|
 | `library_meta` | `meta_key` | `schema_version`; `derived:<provider>`, a fingerprint of the rules the derived rows were built with |
 | `source_records` | `(provider, provider_recipe_id)` | The provider's record unchanged (`payload` JSON text), plus `content_hash` and `retrieved_at`. The source of truth |
-| `recipes` | `recipe_id` (`provider:id`), unique `(provider, provider_recipe_id)` | Derived canonical recipe. `document` is the full `Recipe` JSON (see DATA_MODELS.md); the other columns are search and listing copies: title, language, servings, total minutes, `instructions_allowed`, provider and original URLs, licence, ingredient count, linked count, `distinctive_count` (linked non-staple required lines, v2), `required_count` and `required_linked_count` (non-optional lines, and those linked to the catalog; v3) |
+| `recipes` | `recipe_id` (`provider:id`), unique `(provider, provider_recipe_id)` | Derived canonical recipe. `document` is the full `Recipe` JSON (see DATA_MODELS.md); the other columns are search and listing copies: title, language, servings, total minutes, `instructions_allowed`, provider and original URLs, licence, ingredient count, linked count, `distinctive_count` (linked non-staple required lines, v2), `required_count` and `required_linked_count` (non-optional lines, and those linked to the catalog; v3), `search_title` (the title folded for name search, v4) |
 | `recipe_ingredients` | `(recipe_id, position)` | Display name, catalog `ingredient_id` (NULL means "can't check"; never guessed) `is_staple` (v2) and `is_optional` (v3). Indexed by `ingredient_id` |
 | `recipe_tags` | `(recipe_id, facet, tag_value)` | `facet` is `meal_type`, `cuisine`, `occasion` or `dish` (ADR-056). `basis` is `provider` (the provider's own classification) or `rule` (a documented rule). No tag means unknown |
 
-**Upgrades:** `sql.MIGRATIONS` maps a schema version to the portable statements that reach the next one (v1 → v2 and v2 → v3: `ALTER TABLE … ADD COLUMN … DEFAULT 0`). After an upgrade, derived rows are rebuilt offline; source records are never touched.
+**Upgrades:** `sql.MIGRATIONS` maps a schema version to the portable statements that reach the next one (v1 → v2 and v2 → v3: `ALTER TABLE … ADD COLUMN … DEFAULT 0`; v3 → v4: `ALTER TABLE recipes ADD COLUMN search_title TEXT`). After an upgrade, derived rows are rebuilt offline; source records are never touched.
 
 **Which recipes are candidates:**
 - **With a meal, cuisine or dish filter** (since Dec 14, ADR-060): every recipe in the filter, up to 500 per source, whether or not it uses My Kitchen.
-- **Without a filter:** only recipes that use at least one non-staple kitchen ingredient, up to 60 per source.
+- **With a name search** (since Dec 14, ADR-061): every recipe whose `search_title` contains each search word at the start of a word, up to 500 per source, whatever My Kitchen holds.
+- **Without a filter or search:** only recipes that use at least one non-staple kitchen ingredient, up to 60 per source.
 
 Either way they are ordered as below.
 

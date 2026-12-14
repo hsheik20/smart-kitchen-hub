@@ -991,3 +991,26 @@ Status: implemented and tested (owner decision of Dec 14). Ranking rules unchang
   The first two failed before the fix.
 - **Real library with the owner's kitchen:** Cake 189 (0 wrongly tagged), Cake + Breakfast 7, no filter 109 (unchanged).
 - **Ranking note (existing rules, unchanged):** the match % counts assumed staples as on hand, so cakes needing mostly salt and water rank above the two zucchini cakes, which come 7th and 10th.
+
+## ADR-061 — Search recipes by name in Find recipes (Dec 14, 2026)
+Status: implemented and tested (owner request of Dec 14). Ranking rules unchanged; a name search adds one step in front of them.
+
+**Need:** with 1,434 stored recipes, a specific recipe such as English Muffins was hard to reach through filters alone.
+
+**Decision:**
+- **Where:** a search field at the top of Find recipes (`type="search"`, a plain text field, so the Pi's on-screen keyboard opens as for other fields, ADR-033), with a ✕ button. Typing waits 350 ms; at least 2 characters search.
+- **Clearing:** Clear filters empties it and counts it as one filter. It is saved with the other filters (`prefs.query`).
+- **Matching:** case-, accent- and punctuation-insensitive (`discovery.search_words`). Every word typed must begin a word of the recipe name, in any order, so "crepes" finds "Crêpes" and "muffin" finds "Muffins", but "cakes" doesn't find "Pancakes". It is a hard filter like meal, cuisine, dish and time, and combines with them.
+- **Scope:** like a category filter (ADR-060), a search covers the whole local library whatever My Kitchen holds, up to 500 per source.
+- **Order** (only while searching): the exact name first, then names starting with the search, then names containing it as a phrase, then names containing all its words. Within each level, the existing kitchen-based order applies unchanged. Each card's first reason says which level it is, and "How recipes are ordered" lists this step.
+- **With an empty field:** requests and order are exactly as before.
+- **Storage:** schema v4 adds `recipes.search_title` (the folded title between spaces), filled when rows are rebuilt. The SQL condition is a portable `search_title LIKE ?` per word, with a `"% word%"` parameter; words are letters and digits only, so no escaping is needed. The migration is automatic, as for every upgrade.
+- **Other sources:** the four sample recipes are filtered in matching. Live TheMealDB (used only without a library) is not searched by name.
+
+**Verified:**
+- 21 new backend tests (plus the SQL portability check over 17 new statement variants): words, relevance levels, request validation, the library query (whole library, accents, word starts, with filters, unchanged without a search), SQL portability, and the API with the owner's kitchen.
+- A walkthrough check: a 52 px field above the filters, results by name, ✕ and Clear filters empty it, the no-match message, and My Kitchen and the grocery list unchanged.
+- **Real library with the owner's kitchen:**
+  - "English Muffins" gives exactly `wikibooks:106407`, an exact match; "crepes" gives 6; "muffins" + Breakfast gives 6.
+  - Without a search, results are unchanged: no filter 109, Cake 189, Cake + Breakfast 7.
+  - Searches take 7–32 ms on the Mac.
