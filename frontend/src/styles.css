@@ -303,9 +303,11 @@ input[type="checkbox"], input[type="radio"] { width: 26px; height: 26px; flex: n
 
 /* ---------- full recipe ---------- */
 .recipe-view { gap: 14px; }
-.recipe-head { display: flex; align-items: center; gap: 16px; }
-.recipe-title { flex: 1; min-width: 0; }
-.recipe-title h1 { font-size: 1.75rem; }
+.recipe-head { display: flex; flex-direction: column; align-items: stretch; gap: 8px; }   /* Dec 15: title, details, then actions */
+.recipe-head .back-link { align-self: flex-start; margin-left: -14px; }
+.recipe-title { min-width: 0; }
+.recipe-title h1 { font-size: 2rem; line-height: 1.15; overflow-wrap: anywhere; }
+.recipe-head .recipe-actions { margin-top: 4px; }
 .back-link { padding: 0 14px; align-self: flex-start; }
 .recipe-columns { display: grid; grid-template-columns: 5fr 6fr; gap: 16px; align-items: start; }
 .recipe-view.fit .recipe-columns { flex: 1; min-height: 0; align-items: stretch; }
@@ -380,7 +382,6 @@ input[type="checkbox"], input[type="radio"] { width: 26px; height: 26px; flex: n
   .cook-top .progress { grid-column: 1 / -1; }
   .verify-row { grid-template-columns: 1fr auto; }
   .verify-row .qty-editor { grid-column: 1 / -1; grid-row: 2; }
-  .recipe-head { flex-wrap: wrap; }
 }
 @container app (max-width: 640px) {
   .shell { grid-template-columns: 1fr; grid-template-rows: minmax(0, 1fr) auto; }

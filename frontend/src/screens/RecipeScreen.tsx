@@ -76,14 +76,15 @@ export function RecipeScreen({ id }: { id: string }) {
             <span className="muted">{r.rating ? `Rated ${r.rating.value}/${r.rating.scale_max} (${r.rating.provider})` : 'No ratings available'}</span>
           </p>
         </div>
-        <div className="recipe-actions">
-          <AskGordon recipeId={r.id} />
-          {splitButton}
+        {/* Dec 15: actions grouped under the recipe information, the main one first. */}
+        <div className="recipe-actions" role="group" aria-label="Cook this recipe">
           {canShowSteps && (
             <a className="btn btn-primary btn-lg" href={href({ name: 'cook', id: r.id, step: 1 })}>
               <Icon name="chef" size={24} /> Start guided cooking
             </a>
           )}
+          {splitButton}
+          <AskGordon recipeId={r.id} />
         </div>
       </div>
 
