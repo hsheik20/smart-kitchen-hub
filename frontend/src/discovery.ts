@@ -64,10 +64,16 @@ export const cuisineLabel = (id: string | null | undefined) => CUISINES.find((c)
 export const tagLabel = (facet: string, value: string) =>
   (facet === 'occasion' ? occasionLabel(value) : facet === 'dish' ? dishLabel(value) : cuisineLabel(value)) ?? value
 
-/** The search filters "Clear filters" resets (Dec 14): meal, cuisine, dish, time limit, and the retired meal type.
+/** The search filters "Clear filters" resets (Dec 14): name search, meal, cuisine, dish, time limit, and the retired meal type.
  * Servings, "assume pantry staples" and how many results to show are settings, not filters, and stay as they are;
  * My Kitchen and the grocery list are separate data and are never touched. */
-export const NO_FILTERS = { occasion: null, cuisine: null, dish: null, mealType: null, maxMinutes: null } satisfies Partial<Prefs>
+export const NO_FILTERS = { query: null, occasion: null, cuisine: null, dish: null, mealType: null, maxMinutes: null } satisfies Partial<Prefs>
+
+/** The name search as sent to the backend: spaces collapsed, at least 2 characters, otherwise none (ADR-061). */
+export const searchQuery = (text: string | null | undefined): string | null => {
+  const q = (text ?? '').replace(/\s+/g, ' ').trim()
+  return q.length >= 2 ? q.slice(0, 60) : null
+}
 
 /** How many search filters are on (0 = none). */
 export const activeFilterCount = (p: Pick<Prefs, keyof typeof NO_FILTERS>) =>

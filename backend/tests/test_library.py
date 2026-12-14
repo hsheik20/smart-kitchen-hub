@@ -485,7 +485,7 @@ def test_version_1_library_upgrades_in_place_and_rebuilds(tmp_path):
     assert con.execute("SELECT meta_value FROM library_meta WHERE meta_key = 'schema_version'").fetchone()[0] == sql.SCHEMA_VERSION
 
 
-def test_version_2_library_upgrades_to_3_and_keeps_its_source_records(tmp_path):
+def test_version_2_library_upgrades_to_the_current_schema_and_keeps_its_source_records(tmp_path):
     # The Pi's library (Dec 9) is version 2. Opening it adds the required-line columns, clears the derived
     # fingerprints so derived rows are rebuilt from the stored records, and never touches those records.
     import sqlite3
@@ -509,9 +509,10 @@ def test_version_2_library_upgrades_to_3_and_keeps_its_source_records(tmp_path):
     assert library.summary("themealdb").recipes == 6
     assert ids(library.candidates("themealdb", ["chicken", "rice", "spinach"]))[0] == "themealdb:101"
     con = sqlite3.connect(path)
-    assert con.execute("SELECT meta_value FROM library_meta WHERE meta_key = 'schema_version'").fetchone()[0] == "3"
+    assert con.execute("SELECT meta_value FROM library_meta WHERE meta_key = 'schema_version'").fetchone()[0] == sql.SCHEMA_VERSION
     assert con.execute("SELECT * FROM source_records ORDER BY provider_recipe_id").fetchall() == before
     assert con.execute("SELECT required_count, required_linked_count FROM recipes WHERE recipe_id = 'themealdb:100'").fetchone() == (4, 4)
+    assert con.execute("SELECT search_title FROM recipes WHERE recipe_id = 'themealdb:100'").fetchone()[0] == " chicken rice "   # v4
 
 
 # ---------------------------------------------------------------- SKH-37c: occasion and dish filters from storage

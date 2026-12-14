@@ -146,7 +146,7 @@ await check('top 5 / 10 / all: numbered cards, "showing N of M", ordering rules 
   const rules = await ev(`__t.all('.ranking-rules li').map(l=>l.textContent)`)
   await ev(`__t.all('.top-bar button').find(b=>b.textContent.includes('How recipes are ordered')).click()`); await sleep(100)
   return [...before, rules.length, rules[rules.length - 1]]
-}, (v) => v[0] === '#1,#2,#3,#4' && /^Showing 4 of 4 · /.test(v[1]) && v[2] === 'Top 5*,Top 10,All' && v[3] === 12 && v[4] === 'Ratings are never used for ordering.')
+}, (v) => v[0] === '#1,#2,#3,#4' && /^Showing 4 of 4 · /.test(v[1]) && v[2] === 'Top 5*,Top 10,All' && v[3] === 13 && v[4] === 'Ratings are never used for ordering.')
 await check('recipe card adds missing items to grocery list', async () => {
   await ev(`__t.q('[aria-label*="for Sweet Potato Skillet"]').click()`); await sleep(700)
   return ev(`__t.state().groceries.map(g=>g.display_name+'='+(g.quantity.display_text||g.quantity.amount))`)
@@ -513,6 +513,29 @@ await check('Clear filters: one tap resets meal, dish and time limit; servings, 
     await ev(`__t.q('.dish-btn').textContent.trim()`), (await ev(keep)) === before]
 }, (v) => v[0] === false && v[1] === 'Clear filters (3)' && v[2] >= 44 && v[3] === '[null,null,null,null]' && v[4] === false
   && v[5] === 4 && v[6] === 'Dish: Any' && v[7] === true)
+await check('recipe search: a touch-sized search field finds recipes by name, ✕ and Clear filters empty it, no match is explained; My Kitchen and grocery list unchanged', async () => {
+  await hash('#/recipes'); await sleep(400)
+  const keep = `(()=>{const s=__t.state(); return JSON.stringify([s.prefs.servings, s.prefs.assumeStaples, s.prefs.topN, s.inventory, s.groceries])})()`
+  const before = await ev(keep)
+  const field = await ev(`(()=>{const i=__t.q('#recipe-search'); return [i.type, i.offsetHeight, i.getAttribute('aria-label'), i.getBoundingClientRect().top < __t.q('.discover-bar').getBoundingClientRect().top]})()`)
+  const type = async (v) => { await ev(`__t.set(__t.q('#recipe-search'), ${JSON.stringify(v)})`); await sleep(1000) }
+  await type('zucchini')
+  const found = [await ev(`__t.all('.recipe-card h2').map(h=>h.textContent).join('|')`), await ev(`__t.state().prefs.query`)]
+  await ev(`__t.q('.recipe-search-clear').click()`); await sleep(800)
+  const cleared = [await ev(`__t.q('#recipe-search').value`), await ev(`__t.state().prefs.query`), await ev(`__t.all('.recipe-card').length`)]
+  await type('rice')
+  const withRice = [await ev(`__t.all('.recipe-card').length`), await ev(`__t.q('.clear-filters').textContent.trim()`)]
+  await ev(`__t.q('.clear-filters').click()`); await sleep(800)
+  const afterClear = [await ev(`__t.q('#recipe-search').value`), await ev(`__t.state().prefs.query`), await ev(`__t.all('.recipe-card').length`)]
+  await type('pizza')
+  const none = [await ev(`__t.q('.empty h2')?.textContent ?? ''`), await ev(`__t.q('.empty p')?.textContent.replace(/\\s+/g,' ') ?? ''`)]
+  await ev(`__t.q('.recipe-search-clear').click()`); await sleep(800)
+  return [...field, ...found, ...cleared, ...withRice, ...afterClear, ...none, (await ev(keep)) === before]
+}, (v) => v[0] === 'search' && v[1] >= 44 && v[2] === 'Search recipes by name' && v[3] === true
+  && v[4].includes('Garlic Zucchini Rice') && !v[4].includes('Sweet Potato') && v[5] === 'zucchini'
+  && v[6] === '' && v[7] === null && v[8] === 4 && v[9] === 2 && v[10] === 'Clear filters (1)'
+  && v[11] === '' && v[12] === null && v[13] === 4
+  && v[14] === 'No recipes match these filters' && /^No recipe is named “pizza”/.test(v[15]) && v[16] === true)
 await shot('28-filters'); await measure('filters')
 
 const secs = (mmss) => { const [m, s] = String(mmss).split(':').map(Number); return m * 60 + s }

@@ -16,7 +16,7 @@ from decimal import Decimal
 from typing import Optional
 
 from .catalog import BY_ID
-from .discovery import CUISINES, MEAL_TYPES
+from .discovery import CUISINES, MEAL_TYPES, name_relevance
 from .providers.tinyplates_parse import THERMOMIX_FAMILY
 from .inventory import ResolvedInventory, resolve_inventory
 from .models import (
@@ -205,6 +205,7 @@ def match_recipe(
 RANKING_RULES: list[RankingRule] = [
     RankingRule(code="filters", description="Only recipes of the meal type and cuisine you picked are shown; a recipe whose meal type or cuisine isn't known is left out while that filter is on."),
     RankingRule(code="time_limit", description="Recipes over your time limit are left out; recipes with an unknown time are kept and marked."),
+    RankingRule(code="search", description="When you search by name, only recipes whose name contains every word you typed are shown, and the best name matches come first: the exact name, then names starting with your search, then names containing it, then names with all its words. The order below applies within each."),
     RankingRule(code="coverage", description="Recipes whose required ingredients can mostly be checked come before ones with many can't-check ingredients."),
     RankingRule(code="ready", description="Recipes you can cook now (nothing missing or short among the ingredients that can be checked) come first."),
     RankingRule(code="kitchen_uses", description="Among those, dishes that use 2 or more of your own ingredients come before ones that use 0 or 1."),
@@ -215,6 +216,10 @@ RANKING_RULES: list[RankingRule] = [
     RankingRule(code="total_time", description="Shorter total time ranks higher; unknown time comes last."),
     RankingRule(code="title", description="Alphabetical by title, so the order is always the same."),
 ]
+
+
+SEARCH_REASONS = {0: "Name matches your search exactly", 1: "Name starts with your search",
+                  2: "Name contains your search", 3: "Name contains every word of your search"}
 
 
 def match_recipes(recipes: list[Recipe], request: MatchRequest) -> MatchResponse:
@@ -229,6 +234,7 @@ def match_recipes(recipes: list[Recipe], request: MatchRequest) -> MatchResponse
         and (request.cuisine is None or request.cuisine in r.cuisines)
         and (request.occasion is None or request.occasion in r.occasions)   # ADR-056, same positive membership
         and (request.dish is None or request.dish in r.dishes)
+        and (request.query is None or name_relevance(r.title, request.query) is not None)   # ADR-061
     ]
     # Coverage group first (ADR-038); within a group the pre-M4.2 order is kept, with fewer
     # can't-check ingredients breaking ties (a no-op when every ingredient is in the catalog).
@@ -236,13 +242,23 @@ def match_recipes(recipes: list[Recipe], request: MatchRequest) -> MatchResponse
     # 0-1 (ADR-042), so "how to cook rice" doesn't crowd out real dishes; nothing is excluded.
     # Within a coverage group: recipes you can cook now (nothing missing or short among the checkable
     # ingredients) first (owner, Dec 3); then, within each, dishes using 2+ of the kitchen's own ingredients.
-    matches.sort(key=lambda m: (coverage_group(m.checkable_count, m.required_count),
-                                0 if not m.missing and not m.shortages else 1,
-                                0 if m.kitchen_uses >= 2 else 1,
-                                1 if THERMOMIX_FAMILY & set(m.special_equipment) else 0,   # standard recipes first
-                                -(m.match_pct if m.match_pct is not None else -1), len(m.cant_check),
-                                len(m.missing), len(m.shortages),
-                                m.total_minutes if m.total_minutes is not None else 10**6, m.title))
+    def order(m: RecipeMatch) -> tuple:
+        return (coverage_group(m.checkable_count, m.required_count),
+                0 if not m.missing and not m.shortages else 1,
+                0 if m.kitchen_uses >= 2 else 1,
+                1 if THERMOMIX_FAMILY & set(m.special_equipment) else 0,   # standard recipes first
+                -(m.match_pct if m.match_pct is not None else -1), len(m.cant_check),
+                len(m.missing), len(m.shortages),
+                m.total_minutes if m.total_minutes is not None else 10**6, m.title)
+
+    if request.query is None:
+        matches.sort(key=order)
+    else:
+        # A name search (ADR-061): the best name matches first, then the usual order within each level.
+        relevance = {m.recipe_id: name_relevance(m.title, request.query) for m in matches}
+        matches.sort(key=lambda m: (relevance[m.recipe_id], *order(m)))
+        matches = [m.model_copy(update={"rank_reasons": [SEARCH_REASONS[relevance[m.recipe_id]], *m.rank_reasons],
+                                        "reason_rules": ["search", *m.reason_rules]}) for m in matches]
     return MatchResponse(
         matches=matches,
         unmapped_inventory=inventory.unmapped_names,

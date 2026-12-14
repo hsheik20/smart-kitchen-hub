@@ -116,7 +116,7 @@ class SQLiteRecipeRepository:
                     r.recipe_id, r.provider, r.provider_recipe_id, r.title, r.language, r.servings, r.total_minutes,
                     1 if r.instructions_allowed else 0, r.provider_url, r.original_url, r.license,
                     len(r.ingredients), r.linked_count, r.distinctive_count, r.required_count, r.required_linked_count,
-                    r.retrieved_at, r.document))
+                    r.search_title, r.retrieved_at, r.document))
                 cur.executemany(sql.INSERT_INGREDIENT, [(r.recipe_id, i.position, i.display_name, i.ingredient_id,
                                                          1 if i.is_staple else 0, 1 if i.optional else 0)
                                                         for i in r.ingredients])
@@ -139,10 +139,12 @@ class SQLiteRecipeRepository:
         limit = max(1, min(int(query.limit), MAX_LIMIT))
         ids = sorted(set(query.ingredient_ids))
         tags = sorted(set(query.tags))
-        stmt = sql.candidates_sql(len(ids), len(tags), query.require_ingredient_hit, query.count_staples)
+        terms = [t for t in query.terms if t.isalnum()]                     # search words are letters and digits only
+        stmt = sql.candidates_sql(len(ids), len(tags), query.require_ingredient_hit, query.count_staples, len(terms))
         params: list = [*ids, query.provider]
         for facet, value in tags:
             params += [facet, value]
+        params += [f"% {t}%" for t in terms]
         params.append(limit)
         with self._lock:
             return [row[0] for row in self._conn.execute(stmt, params).fetchall()]

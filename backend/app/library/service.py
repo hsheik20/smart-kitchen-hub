@@ -135,19 +135,22 @@ class RecipeLibrary:
         or not it uses the kitchen (Dec 14, owner: a filter means "show me cakes", not "cakes using my kitchen"), still
         ordered by the kitchen so the most cookable come first. Without a filter: recipes using the kitchen's
         distinctive (non-staple) ingredients, as before. With neither, none. Filters are hard filters with positive
-        membership. The limit is applied in matching.py's own order (see sql.candidates_sql), including
+        membership. A name search (ADR-061) works like a filter: every recipe whose title has all its words, whatever
+        the kitchen holds. The limit is applied in matching.py's own order (see sql.candidates_sql), including
         `f.assume_staples`, so it never cuts off a better match."""
         f = filters or DiscoveryFilters()
         kitchen = tuple(sorted({i for i in ingredient_ids if i in BY_ID}))
         distinctive = [i for i in kitchen if not BY_ID[i].is_staple]
-        if not distinctive and not f.active:
+        terms = tuple(f.query_words)
+        browse = f.active or bool(terms)         # a category filter or a name search covers the whole library (ADR-060/061)
+        if not distinctive and not browse:
             return []
         if limit is None:
-            limit = CANDIDATE_LIMIT if distinctive and not f.active else BROWSE_LIMIT
+            limit = CANDIDATE_LIMIT if distinctive and not browse else BROWSE_LIMIT
         tags = tuple((facet, value) for facet, value in (("meal_type", f.meal_type), ("cuisine", f.cuisine),
                                                          ("occasion", f.occasion), ("dish", f.dish)) if value)
         ids = self.repo.find_candidates(CandidateQuery(provider=provider, ingredient_ids=kitchen if distinctive else (),
-                                                       tags=tags, require_ingredient_hit=bool(distinctive) and not f.active,
+                                                       tags=tags, terms=terms, require_ingredient_hit=bool(distinctive) and not browse,
                                                        count_staples=not f.assume_staples, limit=limit))
         return [r for i in ids if (r := self.get(i)) is not None]
 

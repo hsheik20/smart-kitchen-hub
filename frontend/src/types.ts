@@ -228,6 +228,8 @@ export interface Prefs {
   cuisine?: string | null
   occasion?: Occasion | null
   dish?: Dish | null
+  /** Recipe-name search (ADR-061): 2+ characters, spaces collapsed; null when empty. */
+  query?: string | null
   /** Cooking guidance level (M4.5). */
   skillLevel?: SkillLevel
   /** How many recipes to list: 5, 10, or null for all (M4.4). */

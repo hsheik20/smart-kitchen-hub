@@ -233,9 +233,9 @@ def match(request: MatchRequest, registry: RecipeRegistry = Depends(get_registry
         # What's actually in the kitchen (not items marked out) decides what online sources search for.
         ingredient_ids = sorted(i for i, rec in resolved.by_ingredient_id.items() if rec.availability != "out")
         filters = DiscoveryFilters(meal_type=request.meal_type, cuisine=request.cuisine, occasion=request.occasion,
-                                   dish=request.dish, assume_staples=request.assume_staples)
+                                   dish=request.dish, assume_staples=request.assume_staples, query=request.query)
         # Passed only when it carries something (filters, or staples assumed), as before for other sources.
-        recipes, sources = registry.candidates(ingredient_ids, filters if filters.active or filters.assume_staples else None)
+        recipes, sources = registry.candidates(ingredient_ids, filters if filters.active or filters.assume_staples or filters.query_words else None)
         return match_recipes(recipes, request).model_copy(update={"sources": sources})
     except InventoryInputError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from None

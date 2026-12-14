@@ -279,6 +279,13 @@ class MatchRequest(BaseModel):
     cuisine: Optional[str] = Field(default=None, max_length=30)
     occasion: Optional[Literal["breakfast", "lunch", "dinner", "snack"]] = None   # ADR-056
     dish: Optional[str] = Field(default=None, max_length=30)
+    query: Optional[str] = Field(default=None, max_length=60)   # recipe-name search (ADR-061); blank = none
+
+    @field_validator("query")
+    @classmethod
+    def _blank_query_is_none(cls, v: Optional[str]) -> Optional[str]:
+        v = " ".join((v or "").split())
+        return v or None
 
     @field_validator("cuisine")
     @classmethod

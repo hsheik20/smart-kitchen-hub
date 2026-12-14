@@ -73,6 +73,12 @@ class DerivedRecipe:
         return sum(1 for i in self.ingredients if i.ingredient_id)
 
     @property
+    def search_title(self) -> str:
+        """The title as searched (ADR-061): accent- and case-folded words between spaces."""
+        from ..discovery import search_key
+        return search_key(self.title)
+
+    @property
     def required_count(self) -> int:
         """Required (non-optional) lines: the lines matching.py counts."""
         return sum(1 for i in self.ingredients if not i.optional)
@@ -93,10 +99,12 @@ class CandidateQuery:
     - `require_ingredient_hit`: leave out recipes that use none of the kitchen's non-staple ingredients.
     - `count_staples`: staples the kitchen lacks count as missing ("assume pantry staples" is off).
     - `tags`: (facet, value) pairs a recipe must all have (positive membership: an unknown tag never matches).
+    - `terms`: recipe-name search words (discovery.search_words); each must begin a word of the title (ADR-061).
     """
     provider: str
     ingredient_ids: tuple[str, ...] = ()
     tags: tuple[tuple[str, str], ...] = ()
+    terms: tuple[str, ...] = ()
     require_ingredient_hit: bool = True
     count_staples: bool = True
     limit: int = 60

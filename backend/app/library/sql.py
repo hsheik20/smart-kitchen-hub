@@ -11,7 +11,7 @@ Portability rules (checked by tests/test_library.py):
 """
 from __future__ import annotations
 
-SCHEMA_VERSION = "3"
+SCHEMA_VERSION = "4"
 
 SCHEMA: tuple[str, ...] = (
     """CREATE TABLE IF NOT EXISTS library_meta (
@@ -45,6 +45,7 @@ SCHEMA: tuple[str, ...] = (
         distinctive_count    INTEGER NOT NULL DEFAULT 0,
         required_count       INTEGER NOT NULL DEFAULT 0,
         required_linked_count INTEGER NOT NULL DEFAULT 0,
+        search_title         TEXT,
         retrieved_at         TEXT NOT NULL,
         document             TEXT NOT NULL,
         UNIQUE (provider, provider_recipe_id)
@@ -78,6 +79,7 @@ MIGRATIONS: dict[str, tuple[str, ...]] = {
     "2": ("ALTER TABLE recipes ADD COLUMN required_count INTEGER NOT NULL DEFAULT 0",              # v3, Dec 13 (ADR-059)
           "ALTER TABLE recipes ADD COLUMN required_linked_count INTEGER NOT NULL DEFAULT 0",
           "ALTER TABLE recipe_ingredients ADD COLUMN is_optional INTEGER NOT NULL DEFAULT 0"),
+    "3": ("ALTER TABLE recipes ADD COLUMN search_title TEXT",),                   # v4, Dec 14 (ADR-061)
 }
 CLEAR_DERIVED_FINGERPRINTS = "DELETE FROM library_meta WHERE meta_key LIKE ?"
 SET_SCHEMA_VERSION = "UPDATE library_meta SET meta_value = ? WHERE meta_key = ?"
@@ -106,8 +108,8 @@ DELETE_RECIPE = "DELETE FROM recipes WHERE recipe_id = ?"
 
 INSERT_RECIPE = ("INSERT INTO recipes (recipe_id, provider, provider_recipe_id, title, language, servings, total_minutes, "
                  "instructions_allowed, provider_url, original_url, license, ingredient_count, linked_count, "
-                 "distinctive_count, required_count, required_linked_count, retrieved_at, document) "
-                 "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)")
+                 "distinctive_count, required_count, required_linked_count, search_title, retrieved_at, document) "
+                 "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)")
 INSERT_INGREDIENT = ("INSERT INTO recipe_ingredients (recipe_id, position, display_name, ingredient_id, is_staple, is_optional) "
                      "VALUES (?, ?, ?, ?, ?, ?)")
 INSERT_TAG = "INSERT INTO recipe_tags (recipe_id, facet, tag_value, basis) VALUES (?, ?, ?, ?)"
@@ -128,7 +130,7 @@ _GROUP = ("CASE WHEN r.required_linked_count * 2 >= r.required_count THEN 0 "
           "WHEN r.required_linked_count > 0 THEN 1 ELSE 2 END")
 
 
-def candidates_sql(n_ingredients: int, n_tags: int, require_hit: bool, count_staples: bool = True) -> str:
+def candidates_sql(n_ingredients: int, n_tags: int, require_hit: bool, count_staples: bool = True, n_terms: int = 0) -> str:
     """Candidate search, ordered by matching.py's own sort key so the limit never cuts off a better match
     (SKH-37b; required lines only and the full key since Dec 13, ADR-059): coverage group; nothing checkable
     missing; uses 2+ of the kitchen's own (non-staple) ingredients; match % (integer, rounded half up, as
@@ -137,9 +139,11 @@ def candidates_sql(n_ingredients: int, n_tags: int, require_hit: bool, count_sta
     special equipment (no stored recipe has any) and kitchen items matched by exact name at match time.
     `count_staples`: staples the kitchen lacks count as missing ("assume pantry staples" off).
     `require_hit`: at least one non-staple kitchen ingredient is used, optional lines included (as the live
-    providers search). Parameters, in order: the kitchen's ingredient ids, the provider, (facet, value) per
-    tag, the limit."""
-    where = " AND ".join(["r.provider = ?", *([_TAG_FILTER] * n_tags)])
+    providers search). `n_terms`: recipe-name search words; each is a `LIKE '% word%'` on `search_title`, so it
+    must begin a title word (ADR-061; the words are letters and digits only, so no LIKE escaping is needed).
+    Parameters, in order: the kitchen's ingredient ids, the provider, (facet, value) per tag, a pattern per
+    term, the limit."""
+    where = " AND ".join(["r.provider = ?", *([_TAG_FILTER] * n_tags), *(["r.search_title LIKE ?"] * n_terms)])
     checkable = "r.required_linked_count"
     needed = checkable if count_staples else "r.distinctive_count"
     if n_ingredients == 0:
@@ -173,5 +177,6 @@ def all_statements() -> list[str]:
     """Every statement in this module (for the portability test)."""
     fixed = [v for k, v in globals().items() if k.isupper() and isinstance(v, str) and k not in ("SCHEMA_VERSION", "_GROUP")]
     fixed += [stmt for stmts in MIGRATIONS.values() for stmt in stmts]
-    variable = [candidates_sql(n, t, h, c) for n in (0, 2) for t in (0, 2) for h in (True, False) for c in (True, False)]
+    variable = [candidates_sql(n, t, h, c, w) for n in (0, 2) for t in (0, 2) for h in (True, False) for c in (True, False)
+                for w in (0, 2)]
     return [*SCHEMA, *fixed, *variable]

@@ -111,6 +111,44 @@ DISHES: dict[str, str] = {
 BAKING_DISHES = ["bread", "cake", "cookies", "pastry", "pie", "muffins", "brownies"]
 
 from dataclasses import dataclass  # noqa: E402
+import re  # noqa: E402
+import unicodedata  # noqa: E402
+
+# ---------------------------------------------------------------- recipe name search (Dec 14, ADR-061)
+SEARCH_MAX_CHARS = 60
+SEARCH_MAX_WORDS = 8
+
+
+def search_words(text: str) -> list[str]:
+    """Lower-case words without accents or punctuation: "Crêpes II" -> ["crepes", "ii"]. Letters and digits of any
+    script are kept; everything else separates words. The library stores titles in the same form (search_key)."""
+    folded = unicodedata.normalize("NFKD", (text or "").casefold())
+    folded = "".join(c for c in folded if not unicodedata.combining(c))
+    return re.findall(r"[^\W_]+", folded)
+
+
+def search_key(title: str) -> str:
+    """A title as stored for searching: its words, space-separated, with a space before and after, so a query word
+    matches the START of a title word (" muffin" is in " english muffins ")."""
+    return f" {' '.join(search_words(title))} "
+
+
+def name_relevance(title: str, query: Optional[str]) -> Optional[int]:
+    """How well a recipe name matches a search, lower is better; None when it doesn't match. Every query word must
+    begin a word of the name (any order). 0: the whole name; 1: the name starts with the query; 2: the name
+    contains the query as a phrase; 3: the name contains all its words."""
+    words = search_words(query or "")[:SEARCH_MAX_WORDS]
+    if not words:
+        return None
+    key = search_key(title)
+    if not all(f" {w}" in key for w in words):
+        return None
+    phrase = " ".join(words)
+    if key.strip() == phrase:
+        return 0
+    if key.startswith(f" {phrase}"):
+        return 1
+    return 2 if f" {phrase}" in key else 3
 
 
 @dataclass(frozen=True)
@@ -123,6 +161,13 @@ class DiscoveryFilters:
     # Not a filter: how matching will treat pantry staples, so a source that preselects candidates (the
     # recipe library, ADR-054) can order them as matching will. Doesn't make the filters "active".
     assume_staples: bool = False
+    # A recipe-name search (ADR-061). A hard filter like the others, but kept out of `active`, which means the meal,
+    # cuisine and dish categories (live TheMealDB browses by those).
+    query: Optional[str] = None
+
+    @property
+    def query_words(self) -> list[str]:
+        return search_words(self.query or "")[:SEARCH_MAX_WORDS]
 
     @property
     def active(self) -> bool:

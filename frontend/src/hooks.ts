@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { api, toRecord } from './api'
+import { searchQuery } from './discovery'
 import { addToGroceryList, summarize } from './grocery'
 import { useStore, type NewGroceryItem } from './state'
 import type { Guidance, MatchResponse, Recipe, SkillLevel, SourceStatus } from './types'
@@ -40,6 +41,7 @@ export function useMatches(opts: { applyTimeFilter: boolean } = { applyTimeFilte
     cuisine: opts.applyTimeFilter ? prefs.cuisine ?? null : null,
     occasion: opts.applyTimeFilter ? prefs.occasion ?? null : null,
     dish: opts.applyTimeFilter ? prefs.dish ?? null : null,
+    query: opts.applyTimeFilter ? searchQuery(prefs.query) : null,   // name search (ADR-061), Recipes list only
   }
   return useAsync(() => api.match(body), [JSON.stringify(body)])
 }

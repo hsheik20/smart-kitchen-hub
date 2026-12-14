@@ -1,8 +1,8 @@
 // Recipe discovery via POST /api/recipes/match (quantity-aware; computed by the backend).
 import { Icon } from '../components/Icon'
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Badge, Banner, EmptyState, ErrorState, Loading, ScreenHeader, Sheet, Stepper, Toggle } from '../components/ui'
-import { CUISINES, DISHES, NO_FILTERS, OCCASIONS, activeFilterCount, cuisineLabel, dishLabel, occasionLabel } from '../discovery'
+import { CUISINES, DISHES, NO_FILTERS, OCCASIONS, activeFilterCount, cuisineLabel, dishLabel, occasionLabel, searchQuery } from '../discovery'
 import { minutesLabel } from '../format'
 import { groceryFromMatch } from '../grocery'
 import { useAddToGrocery, useMatches } from '../hooks'
@@ -21,12 +21,13 @@ export function RecipesScreen() {
   const occasion = prefs.occasion ?? null
   const cuisine = prefs.cuisine ?? null
   const dish = prefs.dish ?? null
-  const filtered = occasion !== null || cuisine !== null || dish !== null
+  const query = searchQuery(prefs.query)
+  const filtered = occasion !== null || cuisine !== null || dish !== null || query !== null
   const filterCount = activeFilterCount(prefs)
   const chosen = [occasionLabel(occasion), cuisineLabel(cuisine), dishLabel(dish)].filter(Boolean).join(' + ')
   const top = prefs.topN === undefined ? 5 : prefs.topN
   const shown = data ? (top === null ? data.matches : data.matches.slice(0, top)) : []
-  const active = [occasionLabel(occasion), cuisineLabel(cuisine), dishLabel(dish), prefs.maxMinutes !== null && `≤ ${prefs.maxMinutes} min`, prefs.assumeStaples && 'staples assumed',
+  const active = [query && `“${query}”`, occasionLabel(occasion), cuisineLabel(cuisine), dishLabel(dish), prefs.maxMinutes !== null && `≤ ${prefs.maxMinutes} min`, prefs.assumeStaples && 'staples assumed',
     `servings ${prefs.servings}`].filter(Boolean).join(' · ')
 
   return (
@@ -57,6 +58,7 @@ export function RecipesScreen() {
         </aside>
 
         <section className="results scroll-y" aria-live="polite">
+          <RecipeSearch />
           <div className="discover-bar">
             <div className="chip-row" role="radiogroup" aria-label="Meal">
               <button type="button" role="radio" aria-checked={occasion === null} className={`chip${occasion === null ? ' on' : ''}`}
@@ -116,7 +118,8 @@ export function RecipesScreen() {
                 filtered
                   ? <EmptyState icon="book" title="No recipes match these filters"
                       action={<button type="button" className="btn btn-secondary" onClick={() => setPrefs(NO_FILTERS)}>Clear filters</button>}>
-                      No recipe is listed as {chosen}{prefs.maxMinutes !== null ? ` within ${prefs.maxMinutes} min` : ''}. All recipes were
+                      No recipe is {[query && `named “${query}”`, chosen && `listed as ${chosen}`].filter(Boolean).join(' and ')}
+                      {prefs.maxMinutes !== null ? ` within ${prefs.maxMinutes} min` : ''}. All recipes were
                       searched, including ones that use nothing from My Kitchen. Recipes whose meal, cuisine or dish isn’t known are
                       left out rather than guessed.
                     </EmptyState>
@@ -253,3 +256,35 @@ function RecipeCard({ match: m, rank }: { match: RecipeMatch; rank: number }) {
 }
 
 const SampleBadgeSmall = () => <Badge tone="demo" icon="leaf">Sample recipe</Badge>
+
+/** Search by recipe name (ADR-061). Typing waits 350 ms before searching; the field shows exactly what was typed,
+ * and Clear filters (or the ✕ button) empties it. A plain text field, so the Pi's on-screen keyboard opens on tap. */
+function RecipeSearch() {
+  const { prefs, setPrefs } = useStore()
+  const saved = prefs.query ?? null
+  const [text, setText] = useState(saved ?? '')
+  const input = useRef<HTMLInputElement>(null)
+  // Follow changes made elsewhere (Clear filters), without fighting the spaces someone is still typing.
+  useEffect(() => { if (searchQuery(text) !== searchQuery(saved)) setText(saved ?? '') }, [saved]) // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    const t = setTimeout(() => { if (searchQuery(text) !== saved) setPrefs({ query: searchQuery(text) }) }, 350)
+    return () => clearTimeout(t)
+  }, [text]) // eslint-disable-line react-hooks/exhaustive-deps
+  const clear = () => { setText(''); setPrefs({ query: null }); input.current?.focus() }
+  const short = text.trim().length === 1
+  return (
+    <form className="recipe-search" role="search" onSubmit={(e) => { e.preventDefault(); setPrefs({ query: searchQuery(text) }); input.current?.blur() }}>
+      <Icon name="search" size={22} className="recipe-search-icon" />
+      <input ref={input} type="search" id="recipe-search" value={text} maxLength={60} autoComplete="off" spellCheck={false}
+        enterKeyHint="search" aria-label="Search recipes by name" placeholder="Search recipes by name, e.g. English muffins"
+        aria-describedby={short ? 'recipe-search-hint' : undefined} onChange={(e) => setText(e.target.value)} />
+      {text && (
+        <button type="button" className="btn btn-ghost recipe-search-clear" aria-label="Clear search" onClick={clear}>
+          <Icon name="x" size={20} />
+        </button>
+      )}
+      {short && <small id="recipe-search-hint" className="muted recipe-search-hint">Type at least 2 letters to search.</small>}
+    </form>
+  )
+}
+
