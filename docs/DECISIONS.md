@@ -964,3 +964,30 @@ Status: implemented and tested on the Mac (owner decision of Dec 13: "pre-select
   - the v2 → v3 upgrade keeping source records.
 - On the Mac library (upgraded v2 → v3 in 1.3 s, 1,434 recipes): the top 10 equals matching every candidate in all 16 scenarios; discovery takes 23–41 ms; the baking filters, attribution and guidance are unchanged.
 - The Pi's v2 library will upgrade itself the same way at its first start with this code.
+
+## ADR-060 — A meal, cuisine or dish filter searches the whole category (Dec 14, 2026)
+Status: implemented and tested (owner decision of Dec 14). Ranking rules unchanged.
+
+**Problem:** found in the owner's touch test.
+- With items in My Kitchen, the library returned only recipes using at least one non-staple kitchen ingredient, and a filter applied within that set.
+- **Effect:** in the owner's savory kitchen (chicken, rice, oil, zucchini, onion, bell pepper, garlic, black pepper), Cake showed 2 recipes (the only cakes using zucchini) and Cake + Breakfast showed none. Browsing with an empty kitchen showed 189 and 7.
+- The empty-result message blamed unknown categories instead.
+
+**Decision:**
+- **With a filter:** `RecipeLibrary.candidates` drops the "uses the kitchen" condition and uses the browse limit (500 per source). Results are still ordered by the kitchen through matching.py's sort key (ADR-059), so the limit keeps the best matches.
+- **Without a filter:** ingredient-based discovery is unchanged.
+- **Other sources:** sample recipes always returned all four, and live TheMealDB already searched the filter itself.
+- **Empty results:** with filters on, the message now says no recipe is listed under the chosen filters (and time limit), that all recipes were searched including ones using nothing from My Kitchen, and that recipes of unknown category are left out rather than guessed.
+
+**Trade-off:** a broad filter with a full kitchen now ranks up to 500 recipes per source instead of 60 (Dinner: 479 recipes).
+
+**Verified:**
+- 4 regression tests on the owner's exact kitchen (synthetic library):
+  - Cake returns the whole category with kitchen matches first;
+  - Cake + Breakfast returns its 7;
+  - no filter is unchanged;
+  - the same through the API.
+
+  The first two failed before the fix.
+- **Real library with the owner's kitchen:** Cake 189 (0 wrongly tagged), Cake + Breakfast 7, no filter 109 (unchanged).
+- **Ranking note (existing rules, unchanged):** the match % counts assumed staples as on hand, so cakes needing mostly salt and water rank above the two zucchini cakes, which come 7th and 10th.

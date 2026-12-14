@@ -42,6 +42,12 @@ How a search flows: discovery calls `RecipeRegistry.candidates()`, then `StoredF
 
 **Upgrades:** `sql.MIGRATIONS` maps a schema version to the portable statements that reach the next one (v1 → v2 and v2 → v3: `ALTER TABLE … ADD COLUMN … DEFAULT 0`). After an upgrade, derived rows are rebuilt offline; source records are never touched.
 
+**Which recipes are candidates:**
+- **With a meal, cuisine or dish filter** (since Dec 14, ADR-060): every recipe in the filter, up to 500 per source, whether or not it uses My Kitchen.
+- **Without a filter:** only recipes that use at least one non-staple kitchen ingredient, up to 60 per source.
+
+Either way they are ordered as below.
+
 **Candidate order:** the database preselects in matching.py's own sort key, so the limit can't drop a better match. Only required lines count; optional lines are ignored, as in matching:
 1. coverage group;
 2. cookable now (staples count unless "assume pantry staples" is on);

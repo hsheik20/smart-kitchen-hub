@@ -451,17 +451,19 @@ await shot('27-guidance-cook'); await measure('guidance-cook')
 
 // ---------------------------------------------------------------- 9. meal, cuisine and dish filters (ADR-048, ADR-056)
 const tapChip = (label) => ev(`__t.all('.discover-bar [role=radio]').find(b=>b.textContent===${JSON.stringify(label)}).click()`)
-await check('meal chips: Dinner keeps the 4 sample recipes (main dishes) and shows the filter; Breakfast offers Clear filters', async () => {
+await check('meal chips: Dinner keeps the 4 sample recipes (main dishes) and shows the filter; Breakfast explains the empty result and offers Clear filters', async () => {
   await hash('#/recipes'); await sleep(500)
   const chips = await ev(`__t.all('.discover-bar [role=radio]').map(b=>b.textContent)`)
   await tapChip('Dinner'); await sleep(700)
   const dinner = [await ev(`__t.all('.recipe-card').length`), await ev(`__t.q('.top-bar .showing').textContent`)]
   await tapChip('Breakfast'); await sleep(700)
-  const breakfast = [await ev(`__t.all('.recipe-card').length`), await ev(`__t.q('.empty h2')?.textContent ?? ''`)]
+  const breakfast = [await ev(`__t.all('.recipe-card').length`), await ev(`__t.q('.empty h2')?.textContent ?? ''`),
+    await ev(`__t.q('.empty p')?.textContent.replace(/\\s+/g,' ') ?? ''`)]
   await ev(`__t.all('.empty button').find(b=>b.textContent==='Clear filters').click()`); await sleep(700)
   return [chips.join('|'), ...dinner, ...breakfast, await ev(`__t.all('.recipe-card').length`), await ev(`__t.state().prefs.occasion`)]
 }, (v) => v[0] === 'Any meal|Breakfast|Lunch|Dinner|Snack' && v[1] === 4 && /· Dinner ·/.test(v[2]) && v[3] === 0
-  && v[4] === 'No recipes match these filters' && v[5] === 4 && v[6] === null)
+  && v[4] === 'No recipes match these filters' && /^No recipe is listed as Breakfast( within \d+ min)?\. All recipes were searched, including ones that use nothing from My Kitchen\./.test(v[5])
+  && v[6] === 4 && v[7] === null)
 await check('cuisine sheet: 19 large choices with regions labelled; sample recipes have no cuisine, so Indian shows none', async () => {
   await ev(`__t.q('.cuisine-btn').click()`); await sleep(300)
   const opts = await ev(`__t.all('.cuisine-chip').map(b=>b.textContent)`)

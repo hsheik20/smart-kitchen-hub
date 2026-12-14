@@ -12,7 +12,7 @@ from fastapi.testclient import TestClient
 
 from app.config import parse_library_path
 from app.discovery import DiscoveryFilters
-from app.library import RecipeLibrary, SQLiteRecipeRepository, StoredFirstProvider, library_from_env
+from app.library import RecipeLibrary, SQLiteRecipeRepository, StoredFirstProvider, StoredOnlyProvider, library_from_env
 from app.library import derive, sql
 from app.library.__main__ import main as cli
 from app.library.import_themealdb import fetch_catalog
@@ -236,7 +236,9 @@ def test_filters_are_hard_with_positive_membership(lib):
     assert ids(lib.candidates("themealdb", ["spinach"], DiscoveryFilters(meal_type="breakfast"))) == ["themealdb:102"]
     assert ids(lib.candidates("themealdb", [], DiscoveryFilters(cuisine="mexican"))) == ["themealdb:103"]
     assert ids(lib.candidates("themealdb", [], DiscoveryFilters(cuisine="italian", meal_type="main"))) == ["themealdb:105"]
-    assert lib.candidates("themealdb", ["chicken"], DiscoveryFilters(cuisine="mexican")) == []
+    # Since Dec 14 a filter searches the whole category, even when the recipe uses nothing from the kitchen.
+    assert ids(lib.candidates("themealdb", ["chicken"], DiscoveryFilters(cuisine="mexican"))) == ["themealdb:103"]
+    assert lib.candidates("themealdb", ["chicken"], DiscoveryFilters(cuisine="japanese")) == []
 
 
 def test_limit_is_respected(lib):
@@ -556,10 +558,10 @@ def test_limit_never_cuts_off_a_fully_checkable_recipe(tmp_path, assume_staples)
     assert "themealdb:600" in ids(got) and _top(got, kitchen, assume_staples, 1) == ["themealdb:600"]
 
 
-def _wikibooks_page(pageid: int, title: str, lines: list[str]) -> dict:
+def _wikibooks_page(pageid: int, title: str, lines: list[str], categories: tuple[str, ...] = ("Recipes for bread",)) -> dict:
     text = "== Ingredients ==\n" + "\n".join(f"* {ln}" for ln in lines) + \
            "\n== Procedure ==\n# Mix everything together well.\n# Cook it until it is done.\n"
-    return {"pageid": pageid, "title": f"Cookbook:{title}", "revid": 1000 + pageid, "categories": ["Recipes for bread"],
+    return {"pageid": pageid, "title": f"Cookbook:{title}", "revid": 1000 + pageid, "categories": list(categories),
             "baking_types": [], "wikitext": text}
 
 
@@ -603,3 +605,70 @@ def test_the_limited_preselection_gives_the_same_top_ten_as_matching_everything(
     everything = library.candidates("themealdb", kitchen, f, limit=10_000)
     assert len(everything) > 20
     assert _top(limited, kitchen, assume_staples) == _top(everything, kitchen, assume_staples)
+
+
+# ---------------------------------------------------------------- Dec 14: a category filter searches the whole category
+# The owner's touchscreen kitchen on Dec 14, exactly as the frontend sends it (bell pepper saved without a catalog id).
+OWNER_KITCHEN = [("chicken", "chicken"), ("rice", "rice"), ("oil", "oil"), ("zucchini", "zucchini"), ("onion", "onion"),
+                 ("bell pepper", None), ("garlic", "garlic"), ("black pepper", "black-pepper")]
+CAKE, BREAKFAST = ("Recipes for cake",), ("Recipes for cake", "Breakfast recipes")
+
+
+def _owner_inventory():
+    return [{"id": f"i{n}", "ingredient_id": iid, "display_name": name, "availability": "available",
+             "quantity": {"amount": None, "unit": None, "accuracy": "unknown"}, "low_stock_threshold": None}
+            for n, (name, iid) in enumerate(OWNER_KITCHEN)]
+
+
+@pytest.fixture
+def cakes(tmp_path):
+    pages = [_wikibooks_page(1, "Zucchini Bread", ["2 cups flour", "1 cup zucchini", "2 eggs"], CAKE),
+             _wikibooks_page(2, "Chocolate Zucchini Cake", ["2 cups flour", "1 cup zucchini", "1 cup sugar", "2 eggs"], CAKE)]
+    pages += [_wikibooks_page(10 + k, f"Plain Cake {k}", ["2 cups flour", "1 cup sugar", "2 eggs"], CAKE) for k in range(20)]
+    pages += [_wikibooks_page(40 + k, f"Breakfast Cake {k}", ["2 cups flour", "1 cup milk", "2 eggs"], BREAKFAST) for k in range(7)]
+    pages += [_wikibooks_page(60 + k, f"Garlic Bread {k}", ["2 cups flour", "2 garlic cloves", "1 cup milk"]) for k in range(3)]
+    library = RecipeLibrary(SQLiteRecipeRepository(tmp_path / "cakes.sqlite3"))
+    library.import_records("wikibooks", [derive.source_record("wikibooks", str(p["pageid"]), p, T0) for p in pages], complete=True)
+    yield library
+    library.repo.close()
+
+
+def _owner_match(library, **filters):
+    from app.matching import match_recipes
+    from app.models import MatchRequest
+    req = MatchRequest(inventory=_owner_inventory(), assume_staples=True, servings=1, **filters)
+    kitchen = ["chicken", "rice", "oil", "zucchini", "onion", "bell-pepper", "garlic", "black-pepper"]   # as main.py resolves it
+    found = library.candidates("wikibooks", kitchen, DiscoveryFilters(assume_staples=True, **filters))
+    return [m.title for m in match_recipes(found, req).matches]
+
+
+def test_a_dish_filter_returns_the_whole_category_with_kitchen_matches_first(cakes):
+    titles = _owner_match(cakes, dish="cake")
+    assert len(titles) == 29                                           # every cake, not just the 2 using zucchini
+    assert set(titles[:2]) == {"Zucchini Bread", "Chocolate Zucchini Cake"}   # what the kitchen has comes first
+
+
+def test_cake_and_breakfast_returns_the_category_even_when_no_recipe_uses_the_kitchen(cakes):
+    assert sorted(_owner_match(cakes, dish="cake", occasion="breakfast")) == [f"Breakfast Cake {k}" for k in range(7)]
+
+
+def test_without_a_filter_only_recipes_using_the_kitchen_are_searched(cakes):
+    # Unchanged ingredient-based discovery: no filter, so recipes must use a non-staple kitchen ingredient.
+    assert sorted(_owner_match(cakes)) == ["Chocolate Zucchini Cake", "Garlic Bread 0", "Garlic Bread 1", "Garlic Bread 2",
+                                           "Zucchini Bread"]
+
+
+def test_a_filtered_search_through_the_api_uses_the_whole_category(cakes):
+    registry = RecipeRegistry([SeedProvider(), StoredOnlyProvider("wikibooks", "Wikibooks Cookbook", cakes)])
+    app.dependency_overrides[get_registry] = lambda: registry
+    try:
+        client = TestClient(app)
+        body = {"inventory": _owner_inventory(), "assume_staples": True, "servings": 1}
+        cake = client.post("/api/recipes/match", json={**body, "dish": "cake"}).json()["matches"]
+        both = client.post("/api/recipes/match", json={**body, "dish": "cake", "occasion": "breakfast"}).json()["matches"]
+        plain = client.post("/api/recipes/match", json=body).json()["matches"]
+    finally:
+        app.dependency_overrides.clear()
+    assert len([m for m in cake if m["recipe_id"].startswith("wikibooks:")]) == 29
+    assert len(both) == 7 and all("breakfast" in m["occasions"] and "cake" in m["dishes"] for m in both)
+    assert not any(m["title"].startswith(("Plain Cake", "Breakfast Cake")) for m in plain)

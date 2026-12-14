@@ -23,6 +23,7 @@ export function RecipesScreen() {
   const dish = prefs.dish ?? null
   const filtered = occasion !== null || cuisine !== null || dish !== null
   const filterCount = activeFilterCount(prefs)
+  const chosen = [occasionLabel(occasion), cuisineLabel(cuisine), dishLabel(dish)].filter(Boolean).join(' + ')
   const top = prefs.topN === undefined ? 5 : prefs.topN
   const shown = data ? (top === null ? data.matches : data.matches.slice(0, top)) : []
   const active = [occasionLabel(occasion), cuisineLabel(cuisine), dishLabel(dish), prefs.maxMinutes !== null && `≤ ${prefs.maxMinutes} min`, prefs.assumeStaples && 'staples assumed',
@@ -115,7 +116,9 @@ export function RecipesScreen() {
                 filtered
                   ? <EmptyState icon="book" title="No recipes match these filters"
                       action={<button type="button" className="btn btn-secondary" onClick={() => setPrefs(NO_FILTERS)}>Clear filters</button>}>
-                      Recipes whose meal, cuisine or dish isn’t known are left out of a filter rather than guessed.
+                      No recipe is listed as {chosen}{prefs.maxMinutes !== null ? ` within ${prefs.maxMinutes} min` : ''}. All recipes were
+                      searched, including ones that use nothing from My Kitchen. Recipes whose meal, cuisine or dish isn’t known are
+                      left out rather than guessed.
                     </EmptyState>
                   : <EmptyState icon="clock" title="No recipes fit this time limit"
                       action={<button type="button" className="btn btn-secondary" onClick={() => setPrefs({ maxMinutes: null })}>Show all</button>} />
