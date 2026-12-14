@@ -1,6 +1,6 @@
 // User-facing filter vocabulary; mirrors backend/app/discovery.py (ADR-048, ADR-056).
 // backend/tests/test_classify.py checks that these ids match the backend's, in the same order.
-import type { Dish, Occasion } from './types'
+import type { Dish, Occasion, Prefs } from './types'
 
 export const OCCASIONS: { id: Occasion; label: string }[] = [
   { id: 'breakfast', label: 'Breakfast' },
@@ -63,3 +63,13 @@ export const cuisineLabel = (id: string | null | undefined) => CUISINES.find((c)
 /** Label for any classification value (occasion, cuisine or dish). */
 export const tagLabel = (facet: string, value: string) =>
   (facet === 'occasion' ? occasionLabel(value) : facet === 'dish' ? dishLabel(value) : cuisineLabel(value)) ?? value
+
+/** The search filters "Clear filters" resets (Dec 14): meal, cuisine, dish, time limit, and the retired meal type.
+ * Servings, "assume pantry staples" and how many results to show are settings, not filters, and stay as they are;
+ * My Kitchen and the grocery list are separate data and are never touched. */
+export const NO_FILTERS = { occasion: null, cuisine: null, dish: null, mealType: null, maxMinutes: null } satisfies Partial<Prefs>
+
+/** How many search filters are on (0 = none). */
+export const activeFilterCount = (p: Pick<Prefs, keyof typeof NO_FILTERS>) =>
+  (Object.keys(NO_FILTERS) as (keyof typeof NO_FILTERS)[]).filter((k) => p[k] !== null && p[k] !== undefined).length
+

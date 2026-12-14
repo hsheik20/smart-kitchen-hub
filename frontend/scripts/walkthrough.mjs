@@ -494,6 +494,23 @@ await check('dish sheet: Rice keeps the 2 sample rice dishes (title rule); a Bak
   return r
 }, (v) => v[0] === 24 && v[1] && v[2] === 2 && v[3] === 'Dish: Rice' && v[4].includes('Rice (title says "rice")')
   && v[4].includes('Dinner (main dish (marked as a main))') && v[5] === 4)
+await check('Clear filters: one tap resets meal, dish and time limit; servings, staples, Top N, My Kitchen and grocery list unchanged', async () => {
+  await hash('#/recipes'); await sleep(400)
+  const keep = `(()=>{const s=__t.state(); return JSON.stringify([s.prefs.servings, s.prefs.assumeStaples, s.prefs.topN, s.inventory, s.groceries])})()`
+  const before = await ev(keep)
+  const none = await ev(`!!document.querySelector('.clear-filters')`)                       // hidden while no filter is on
+  await tapChip('Dinner'); await sleep(400)
+  await ev(`__t.all('.filters [role=radio]').find(b=>b.textContent==='≤ 30').click()`); await sleep(400)
+  await ev(`__t.q('.dish-btn').click()`); await sleep(200)
+  await ev(`__t.all('.cuisine-chip').find(b=>b.textContent==='Rice').click()`); await sleep(600)
+  const label = await ev(`__t.q('.clear-filters').textContent.trim()`)
+  const height = await ev(`__t.q('.clear-filters').offsetHeight`)
+  await ev(`__t.q('.clear-filters').click()`); await sleep(800)
+  const p = await ev(`JSON.stringify(['occasion','dish','cuisine','maxMinutes'].map(k=>__t.state().prefs[k]))`)
+  return [none, label, height, p, await ev(`!!document.querySelector('.clear-filters')`), await ev(`__t.all('.recipe-card').length`),
+    await ev(`__t.q('.dish-btn').textContent.trim()`), (await ev(keep)) === before]
+}, (v) => v[0] === false && v[1] === 'Clear filters (3)' && v[2] >= 44 && v[3] === '[null,null,null,null]' && v[4] === false
+  && v[5] === 4 && v[6] === 'Dish: Any' && v[7] === true)
 await shot('28-filters'); await measure('filters')
 
 const secs = (mmss) => { const [m, s] = String(mmss).split(':').map(Number); return m * 60 + s }

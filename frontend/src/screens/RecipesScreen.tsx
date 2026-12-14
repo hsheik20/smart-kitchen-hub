@@ -2,7 +2,7 @@
 import { Icon } from '../components/Icon'
 import { useState } from 'react'
 import { Badge, Banner, EmptyState, ErrorState, Loading, ScreenHeader, Sheet, Stepper, Toggle } from '../components/ui'
-import { CUISINES, DISHES, OCCASIONS, cuisineLabel, dishLabel, occasionLabel } from '../discovery'
+import { CUISINES, DISHES, NO_FILTERS, OCCASIONS, activeFilterCount, cuisineLabel, dishLabel, occasionLabel } from '../discovery'
 import { minutesLabel } from '../format'
 import { groceryFromMatch } from '../grocery'
 import { useAddToGrocery, useMatches } from '../hooks'
@@ -22,6 +22,7 @@ export function RecipesScreen() {
   const cuisine = prefs.cuisine ?? null
   const dish = prefs.dish ?? null
   const filtered = occasion !== null || cuisine !== null || dish !== null
+  const filterCount = activeFilterCount(prefs)
   const top = prefs.topN === undefined ? 5 : prefs.topN
   const shown = data ? (top === null ? data.matches : data.matches.slice(0, top)) : []
   const active = [occasionLabel(occasion), cuisineLabel(cuisine), dishLabel(dish), prefs.maxMinutes !== null && `≤ ${prefs.maxMinutes} min`, prefs.assumeStaples && 'staples assumed',
@@ -71,6 +72,12 @@ export function RecipesScreen() {
               <button type="button" className={`btn btn-secondary cuisine-btn dish-btn${dish ? ' on' : ''}`} onClick={() => setSheet('dish')}>
                 Dish: {dishLabel(dish) ?? 'Any'} <Icon name="right" size={18} />
               </button>
+              {filterCount > 0 && (
+                <button type="button" className="btn btn-ghost btn-sm clear-filters" onClick={() => setPrefs(NO_FILTERS)}
+                  aria-label={`Clear all ${filterCount} recipe filters`}>
+                  <Icon name="x" size={18} /> Clear filters ({filterCount})
+                </button>
+              )}
             </div>
           </div>
           {inventory.length === 0 && (
@@ -107,7 +114,7 @@ export function RecipesScreen() {
               {data.matches.length === 0 ? (
                 filtered
                   ? <EmptyState icon="book" title="No recipes match these filters"
-                      action={<button type="button" className="btn btn-secondary" onClick={() => setPrefs({ mealType: null, occasion: null, cuisine: null, dish: null })}>Clear filters</button>}>
+                      action={<button type="button" className="btn btn-secondary" onClick={() => setPrefs(NO_FILTERS)}>Clear filters</button>}>
                       Recipes whose meal, cuisine or dish isn’t known are left out of a filter rather than guessed.
                     </EmptyState>
                   : <EmptyState icon="clock" title="No recipes fit this time limit"
