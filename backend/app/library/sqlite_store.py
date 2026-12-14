@@ -115,8 +115,10 @@ class SQLiteRecipeRepository:
                 cur.execute(sql.INSERT_RECIPE, (
                     r.recipe_id, r.provider, r.provider_recipe_id, r.title, r.language, r.servings, r.total_minutes,
                     1 if r.instructions_allowed else 0, r.provider_url, r.original_url, r.license,
-                    len(r.ingredients), r.linked_count, r.distinctive_count, r.retrieved_at, r.document))
-                cur.executemany(sql.INSERT_INGREDIENT, [(r.recipe_id, i.position, i.display_name, i.ingredient_id, 1 if i.is_staple else 0)
+                    len(r.ingredients), r.linked_count, r.distinctive_count, r.required_count, r.required_linked_count,
+                    r.retrieved_at, r.document))
+                cur.executemany(sql.INSERT_INGREDIENT, [(r.recipe_id, i.position, i.display_name, i.ingredient_id,
+                                                         1 if i.is_staple else 0, 1 if i.optional else 0)
                                                         for i in r.ingredients])
                 cur.executemany(sql.INSERT_TAG, [(r.recipe_id, t.facet, t.value, t.basis) for t in r.tags])
                 n += 1

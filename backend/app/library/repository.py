@@ -37,6 +37,7 @@ class DerivedIngredient:
     display_name: str
     ingredient_id: Optional[str]   # catalog id, or None ("can't check"); never guessed
     is_staple: bool = False        # a pantry staple in the catalog (oil, salt, pepper, water)
+    optional: bool = False         # an optional line: matching.py never counts it (schema v3, Dec 13)
 
 
 @dataclass(frozen=True)
@@ -70,6 +71,16 @@ class DerivedRecipe:
     @property
     def linked_count(self) -> int:
         return sum(1 for i in self.ingredients if i.ingredient_id)
+
+    @property
+    def required_count(self) -> int:
+        """Required (non-optional) lines: the lines matching.py counts."""
+        return sum(1 for i in self.ingredients if not i.optional)
+
+    @property
+    def required_linked_count(self) -> int:
+        """Required lines linked to the catalog: the lines matching.py can check."""
+        return sum(1 for i in self.ingredients if i.ingredient_id and not i.optional)
 
 
 @dataclass(frozen=True)

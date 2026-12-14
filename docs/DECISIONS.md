@@ -936,3 +936,31 @@ Status: implemented, tested and imported into the Mac library (owner-approved De
 - **Open before deployment:**
   - **Ranking with a savory kitchen:** by the existing rules ("cook now" first), baking recipes whose checkable ingredients are all on hand (eggs, milk, butter) can top the list even when some of their lines can't be checked, e.g. "Cake Mix Cookies" (2 of 3 checkable). The rules are the owner's, so they are unchanged.
   - **Size and speed on the Pi:** the library is 16.6 MB, against 8.5 MB now on the Pi, and query times there are unmeasured.
+
+## ADR-059 — The library's preselection follows matching's full order, required lines only (Dec 13, 2026)
+Status: implemented and tested on the Mac (owner decision of Dec 13: "pre-selection fix only"). The ranking rules are unchanged. Not deployed.
+
+**Problem:** found while investigating a three-tier ranking (Dec 13).
+- The library preselects 60 recipes per source (ADR-055) in an order meant to match matching.py, so the limit never drops a better match. It didn't fully match:
+  - after the first three keys it broke ties by per-mille share and "most kitchen ingredients used", where matching uses the whole-number match % and then fewer can't-check lines, fewer missing, time and title;
+  - it counted optional lines, which matching ignores (124 stored lines are optional).
+- **Effect:** when more than 60 recipes tie on the first keys, better matches were never ranked. In the Mac library with a baking pantry and staples assumed, the four best ready-to-cook recipes (Biscuits II, Shortbread, Plain Bagels, Baguette, all fully verifiable) were missing from the results. Smaller misses showed up in 7 of 16 test scenarios.
+
+**Decision:**
+- **Schema v3:** `recipe_ingredients.is_optional`, `recipes.required_count` and `recipes.required_linked_count`, added by migration (`ALTER TABLE … ADD COLUMN … DEFAULT 0`, portable). As for every upgrade, derived rows are rebuilt from the stored source records, which are never changed.
+- **`sql.candidates_sql`** orders by matching's whole sort key, on required lines only: coverage group; nothing missing; uses 2+ kitchen ingredients (distinct, non-staple); match % rounded half up exactly as `matching._pct`; fewer can't-check lines; fewer missing; shorter time, unknown last; title; recipe id.
+- **Unchanged:** the "at least one non-staple kitchen ingredient" condition (optional lines included, as the live providers search), the limits, and every ranking rule in matching.py.
+- **Not ordered on in SQL, because the database can't know them:** shortages (amounts), special equipment (no stored recipe has any) and exact-name matches made at match time.
+
+**Alternatives considered:**
+- A three-tier ranking (cook now / check ingredients / missing) and two variants were simulated on 16 kitchen scenarios. With staples off (the default), "cook now" was empty in 6 of 8 kitchens. The tiers left Cake Mix Cookies first in the savory kitchen and promoted very simple recipes elsewhere.
+- The owner chose to keep the ranking rules and fix only the preselection.
+
+**Verified:**
+- 18 new tests, 8 of which failed before the fix:
+  - a fully checkable recipe behind 70 ties;
+  - optional garnishes;
+  - an agreement test (10 kitchen and staples cases on a generated library with many ties: the top 10 from a preselection of 10 equals matching every recipe);
+  - the v2 → v3 upgrade keeping source records.
+- On the Mac library (upgraded v2 → v3 in 1.3 s, 1,434 recipes): the top 10 equals matching every candidate in all 16 scenarios; discovery takes 23–41 ms; the baking filters, attribution and guidance are unchanged.
+- The Pi's v2 library will upgrade itself the same way at its first start with this code.

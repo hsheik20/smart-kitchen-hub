@@ -11,7 +11,7 @@ Portability rules (checked by tests/test_library.py):
 """
 from __future__ import annotations
 
-SCHEMA_VERSION = "2"
+SCHEMA_VERSION = "3"
 
 SCHEMA: tuple[str, ...] = (
     """CREATE TABLE IF NOT EXISTS library_meta (
@@ -43,6 +43,8 @@ SCHEMA: tuple[str, ...] = (
         ingredient_count     INTEGER NOT NULL,
         linked_count         INTEGER NOT NULL,
         distinctive_count    INTEGER NOT NULL DEFAULT 0,
+        required_count       INTEGER NOT NULL DEFAULT 0,
+        required_linked_count INTEGER NOT NULL DEFAULT 0,
         retrieved_at         TEXT NOT NULL,
         document             TEXT NOT NULL,
         UNIQUE (provider, provider_recipe_id)
@@ -53,6 +55,7 @@ SCHEMA: tuple[str, ...] = (
         display_name  TEXT NOT NULL,
         ingredient_id TEXT,
         is_staple     INTEGER NOT NULL DEFAULT 0,
+        is_optional   INTEGER NOT NULL DEFAULT 0,
         PRIMARY KEY (recipe_id, position)
     )""",
     "CREATE INDEX IF NOT EXISTS recipe_ingredients_by_ingredient ON recipe_ingredients (ingredient_id, recipe_id)",
@@ -72,6 +75,9 @@ SCHEMA: tuple[str, ...] = (
 MIGRATIONS: dict[str, tuple[str, ...]] = {
     "1": ("ALTER TABLE recipes ADD COLUMN distinctive_count INTEGER NOT NULL DEFAULT 0",          # v2, Dec 6 (SKH-37b)
           "ALTER TABLE recipe_ingredients ADD COLUMN is_staple INTEGER NOT NULL DEFAULT 0"),
+    "2": ("ALTER TABLE recipes ADD COLUMN required_count INTEGER NOT NULL DEFAULT 0",              # v3, Dec 13 (ADR-059)
+          "ALTER TABLE recipes ADD COLUMN required_linked_count INTEGER NOT NULL DEFAULT 0",
+          "ALTER TABLE recipe_ingredients ADD COLUMN is_optional INTEGER NOT NULL DEFAULT 0"),
 }
 CLEAR_DERIVED_FINGERPRINTS = "DELETE FROM library_meta WHERE meta_key LIKE ?"
 SET_SCHEMA_VERSION = "UPDATE library_meta SET meta_value = ? WHERE meta_key = ?"
@@ -100,9 +106,10 @@ DELETE_RECIPE = "DELETE FROM recipes WHERE recipe_id = ?"
 
 INSERT_RECIPE = ("INSERT INTO recipes (recipe_id, provider, provider_recipe_id, title, language, servings, total_minutes, "
                  "instructions_allowed, provider_url, original_url, license, ingredient_count, linked_count, "
-                 "distinctive_count, retrieved_at, document) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)")
-INSERT_INGREDIENT = ("INSERT INTO recipe_ingredients (recipe_id, position, display_name, ingredient_id, is_staple) "
-                     "VALUES (?, ?, ?, ?, ?)")
+                 "distinctive_count, required_count, required_linked_count, retrieved_at, document) "
+                 "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)")
+INSERT_INGREDIENT = ("INSERT INTO recipe_ingredients (recipe_id, position, display_name, ingredient_id, is_staple, is_optional) "
+                     "VALUES (?, ?, ?, ?, ?, ?)")
 INSERT_TAG = "INSERT INTO recipe_tags (recipe_id, facet, tag_value, basis) VALUES (?, ?, ?, ?)"
 
 GET_DOCUMENT = "SELECT document FROM recipes WHERE recipe_id = ?"
@@ -114,35 +121,46 @@ _TAG_FILTER = ("EXISTS (SELECT 1 FROM recipe_tags t WHERE t.recipe_id = r.recipe
                "AND t.facet = ? AND t.tag_value = ?)")
 
 
-# Coverage group as matching.py computes it from the catalog-linked lines (ADR-038): 0 = at least half
-# checkable, 1 = some, 2 = none. Exact names in the kitchen can make a few more lines checkable at match
-# time, which can only move a recipe up, never out of the candidates it already qualified for.
-_GROUP = ("CASE WHEN r.linked_count * 2 >= r.ingredient_count THEN 0 "
-          "WHEN r.linked_count > 0 THEN 1 ELSE 2 END")
+# Coverage group as matching.py computes it from the required catalog-linked lines (ADR-038): 0 = at least half
+# checkable (or nothing required), 1 = some, 2 = none. Exact names in the kitchen can make a few more lines checkable
+# at match time, which can only move a recipe up, never out of the candidates it already qualified for.
+_GROUP = ("CASE WHEN r.required_linked_count * 2 >= r.required_count THEN 0 "
+          "WHEN r.required_linked_count > 0 THEN 1 ELSE 2 END")
 
 
 def candidates_sql(n_ingredients: int, n_tags: int, require_hit: bool, count_staples: bool = True) -> str:
-    """Candidate search, ordered by the same first keys as matching.py so the limit never cuts off a better
-    match (SKH-37b): coverage group; cookable now (nothing checkable missing); uses 2+ of the kitchen's own
-    (non-staple) ingredients; share of checkable lines on hand (integer per-mille); most kitchen ingredients
-    used; recipe id. `count_staples`: staples the kitchen lacks count as missing ("assume pantry staples" off).
-    `require_hit`: at least one non-staple kitchen ingredient is used (as the live providers search).
-    Parameters, in order: the kitchen's ingredient ids, the provider, (facet, value) per tag, the limit."""
+    """Candidate search, ordered by matching.py's own sort key so the limit never cuts off a better match
+    (SKH-37b; required lines only and the full key since Dec 13, ADR-059): coverage group; nothing checkable
+    missing; uses 2+ of the kitchen's own (non-staple) ingredients; match % (integer, rounded half up, as
+    matching._pct); fewer can't-check lines; fewer missing; shorter total time, unknown last; title; recipe id.
+    Optional lines never count, as in matching.py. Not known here, so not ordered on: amounts (shortages),
+    special equipment (no stored recipe has any) and kitchen items matched by exact name at match time.
+    `count_staples`: staples the kitchen lacks count as missing ("assume pantry staples" off).
+    `require_hit`: at least one non-staple kitchen ingredient is used, optional lines included (as the live
+    providers search). Parameters, in order: the kitchen's ingredient ids, the provider, (facet, value) per
+    tag, the limit."""
     where = " AND ".join(["r.provider = ?", *([_TAG_FILTER] * n_tags)])
-    needed = "r.linked_count" if count_staples else "r.distinctive_count"
+    checkable = "r.required_linked_count"
+    needed = checkable if count_staples else "r.distinctive_count"
     if n_ingredients == 0:
-        return f"SELECT r.recipe_id FROM recipes r WHERE {where} ORDER BY {_GROUP}, {needed}, r.recipe_id LIMIT ?"
-    marks = ", ".join(["?"] * n_ingredients)
-    own = "SUM(CASE WHEN ri.is_staple = 0 THEN 1 ELSE 0 END)"        # non-staple kitchen ingredients used
-    have = "COUNT(ri.ingredient_id)" if count_staples else own
+        have, own, source, grouping = "0", "0", "FROM recipes r", ""
+    else:
+        marks = ", ".join(["?"] * n_ingredients)
+        required = "ri.is_optional = 0"
+        own_lines = f"SUM(CASE WHEN {required} AND ri.is_staple = 0 THEN 1 ELSE 0 END)"
+        own = f"COUNT(DISTINCT CASE WHEN {required} AND ri.is_staple = 0 THEN ri.ingredient_id END)"
+        have = f"SUM(CASE WHEN {required} THEN 1 ELSE 0 END)" if count_staples else own_lines
+        source = (f"FROM recipes r LEFT JOIN recipe_ingredients ri "
+                  f"ON ri.recipe_id = r.recipe_id AND ri.ingredient_id IN ({marks})")
+        hit = " HAVING SUM(CASE WHEN ri.is_staple = 0 THEN 1 ELSE 0 END) > 0" if require_hit else ""
+        grouping = (" GROUP BY r.recipe_id, r.required_count, r.required_linked_count, r.distinctive_count, "
+                    f"r.total_minutes, r.title{hit}")
     missing = f"({needed} - {have})"
-    having = f" HAVING {own} > 0" if require_hit else ""
-    share = f"CASE WHEN r.linked_count = 0 THEN 0 ELSE ((r.linked_count - {missing}) * 1000) / r.linked_count END"
-    return (f"SELECT r.recipe_id FROM recipes r "
-            f"LEFT JOIN recipe_ingredients ri ON ri.recipe_id = r.recipe_id AND ri.ingredient_id IN ({marks}) "
-            f"WHERE {where} GROUP BY r.recipe_id, r.linked_count, r.ingredient_count, r.distinctive_count{having} "
-            f"ORDER BY {_GROUP}, CASE WHEN {missing} = 0 THEN 0 ELSE 1 END, "
-            f"CASE WHEN {own} >= 2 THEN 0 ELSE 1 END, {share} DESC, {own} DESC, r.recipe_id ASC LIMIT ?")
+    pct = f"CASE WHEN {checkable} = 0 THEN -1 ELSE (({checkable} - {missing}) * 200 + {checkable}) / (2 * {checkable}) END"
+    order = (f"{_GROUP}, CASE WHEN {missing} = 0 THEN 0 ELSE 1 END, CASE WHEN {own} >= 2 THEN 0 ELSE 1 END, "
+             f"{pct} DESC, (r.required_count - {checkable}), {missing}, "
+             f"CASE WHEN r.total_minutes IS NULL THEN 1 ELSE 0 END, r.total_minutes, r.title, r.recipe_id")
+    return f"SELECT r.recipe_id {source} WHERE {where}{grouping} ORDER BY {order} LIMIT ?"
 
 
 def to_format_params(sql: str) -> str:

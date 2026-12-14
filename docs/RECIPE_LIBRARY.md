@@ -31,25 +31,30 @@ provider.py           StoredFirstProvider: library first, live provider as fallb
 
 How a search flows: discovery calls `RecipeRegistry.candidates()`, then `StoredFirstProvider`, then `RecipeLibrary.candidates()`, then `RecipeRepository.find_candidates()`. That returns ids, which are loaded as `Recipe` objects, and `matching.py` ranks them. The database only preselects candidates. It never decides the final order.
 
-## Schema (version 2)
+## Schema (version 3)
 | Table | Key | Purpose |
 |---|---|---|
 | `library_meta` | `meta_key` | `schema_version`; `derived:<provider>`, a fingerprint of the rules the derived rows were built with |
 | `source_records` | `(provider, provider_recipe_id)` | The provider's record unchanged (`payload` JSON text), plus `content_hash` and `retrieved_at`. The source of truth |
-| `recipes` | `recipe_id` (`provider:id`), unique `(provider, provider_recipe_id)` | Derived canonical recipe. `document` is the full `Recipe` JSON (see DATA_MODELS.md); the other columns are search and listing copies: title, language, servings, total minutes, `instructions_allowed`, provider and original URLs, licence, ingredient count, linked count, `distinctive_count` (linked non-staple lines, v2) |
-| `recipe_ingredients` | `(recipe_id, position)` | Display name, catalog `ingredient_id` (NULL means "can't check"; never guessed) and `is_staple` (v2). Indexed by `ingredient_id` |
+| `recipes` | `recipe_id` (`provider:id`), unique `(provider, provider_recipe_id)` | Derived canonical recipe. `document` is the full `Recipe` JSON (see DATA_MODELS.md); the other columns are search and listing copies: title, language, servings, total minutes, `instructions_allowed`, provider and original URLs, licence, ingredient count, linked count, `distinctive_count` (linked non-staple required lines, v2), `required_count` and `required_linked_count` (non-optional lines, and those linked to the catalog; v3) |
+| `recipe_ingredients` | `(recipe_id, position)` | Display name, catalog `ingredient_id` (NULL means "can't check"; never guessed) `is_staple` (v2) and `is_optional` (v3). Indexed by `ingredient_id` |
 | `recipe_tags` | `(recipe_id, facet, tag_value)` | `facet` is `meal_type`, `cuisine`, `occasion` or `dish` (ADR-056). `basis` is `provider` (the provider's own classification) or `rule` (a documented rule). No tag means unknown |
 
-**Upgrades:** `sql.MIGRATIONS` maps a schema version to the portable statements that reach the next one (v1 → v2: two `ALTER TABLE … ADD COLUMN … DEFAULT 0`). After an upgrade, derived rows are rebuilt offline; source records are never touched.
+**Upgrades:** `sql.MIGRATIONS` maps a schema version to the portable statements that reach the next one (v1 → v2 and v2 → v3: `ALTER TABLE … ADD COLUMN … DEFAULT 0`). After an upgrade, derived rows are rebuilt offline; source records are never touched.
 
-**Candidate order:** the database preselects in matching's own first keys, so the limit can't drop a better match:
+**Candidate order:** the database preselects in matching.py's own sort key, so the limit can't drop a better match. Only required lines count; optional lines are ignored, as in matching:
 1. coverage group;
 2. cookable now (staples count unless "assume pantry staples" is on);
 3. uses 2+ kitchen ingredients;
-4. share of checkable lines on hand;
-5. most kitchen ingredients used.
+4. match %, a whole number rounded half up, as matching computes it;
+5. fewer can't-check lines;
+6. fewer missing;
+7. shorter total time, unknown last;
+8. title, then recipe id.
 
-Checked against full matching on 6 kitchens (ADR-055).
+The database can't know three things, so it doesn't order on them: amounts (shortages), special equipment (no stored recipe has any) and kitchen items matched by exact name at match time.
+
+Since Dec 13 (ADR-059) the top 10 shown is identical to matching every stored recipe in 16 test kitchen scenarios. Before then, the last keys differed ("most kitchen ingredients used" instead of 5–8, with optional lines counted), and in a baking kitchen the four best ready-to-cook recipes were cut off.
 
 **Types:**
 - Only `TEXT` and `INTEGER` are used.

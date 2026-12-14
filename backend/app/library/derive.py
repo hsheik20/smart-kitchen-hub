@@ -98,7 +98,7 @@ def derive(record: SourceRecord) -> DerivedRecipe:
         provider_url=str(src.url) if src.url else None, original_url=str(src.original_url) if src.original_url else None,
         license=src.license, retrieved_at=record.retrieved_at, document=recipe.model_dump_json(),
         ingredients=tuple(DerivedIngredient(n, i.display_name, i.ingredient_id,
-                                            bool(i.ingredient_id and BY_ID[i.ingredient_id].is_staple))
+                                            bool(i.ingredient_id and BY_ID[i.ingredient_id].is_staple), i.optional)
                           for n, i in enumerate(recipe.ingredients, 1)),
         tags=tags_for(recipe),
         distinctive_count=sum(1 for i in recipe.ingredients

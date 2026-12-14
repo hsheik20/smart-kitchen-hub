@@ -450,7 +450,7 @@ def test_browse_returns_the_whole_filter(tmp_path):
     assert len(library.candidates("themealdb", [], DiscoveryFilters(meal_type="dessert"))) == 80
 
 
-# ---------------------------------------------------------------- schema upgrade v1 → v2
+# ---------------------------------------------------------------- schema upgrades (v1 → v2 → v3)
 V1_RECIPES = """CREATE TABLE recipes (recipe_id TEXT PRIMARY KEY, provider TEXT NOT NULL, provider_recipe_id TEXT NOT NULL,
     title TEXT NOT NULL, language TEXT, servings INTEGER, total_minutes INTEGER, instructions_allowed INTEGER NOT NULL,
     provider_url TEXT, original_url TEXT, license TEXT, ingredient_count INTEGER NOT NULL, linked_count INTEGER NOT NULL,
@@ -480,7 +480,36 @@ def test_version_1_library_upgrades_in_place_and_rebuilds(tmp_path):
     assert library.summary("themealdb").recipes == 6
     assert ids(library.candidates("themealdb", ["chicken", "rice", "spinach"]))[0] == "themealdb:101"
     con = sqlite3.connect(path)
-    assert con.execute("SELECT meta_value FROM library_meta WHERE meta_key = 'schema_version'").fetchone()[0] == "2"
+    assert con.execute("SELECT meta_value FROM library_meta WHERE meta_key = 'schema_version'").fetchone()[0] == sql.SCHEMA_VERSION
+
+
+def test_version_2_library_upgrades_to_3_and_keeps_its_source_records(tmp_path):
+    # The Pi's library (Dec 9) is version 2. Opening it adds the required-line columns, clears the derived
+    # fingerprints so derived rows are rebuilt from the stored records, and never touches those records.
+    import sqlite3
+    path = tmp_path / "v2.sqlite3"
+    con = sqlite3.connect(path)
+    con.execute("CREATE TABLE library_meta (meta_key TEXT PRIMARY KEY, meta_value TEXT NOT NULL)")
+    con.execute("INSERT INTO library_meta VALUES ('schema_version', '2'), ('derived:themealdb', 'old')")
+    con.execute("CREATE TABLE source_records (provider TEXT NOT NULL, provider_recipe_id TEXT NOT NULL, payload TEXT NOT NULL, "
+                "content_hash TEXT NOT NULL, retrieved_at TEXT NOT NULL, PRIMARY KEY (provider, provider_recipe_id))")
+    con.execute(V1_RECIPES.replace("linked_count INTEGER NOT NULL,", "linked_count INTEGER NOT NULL, distinctive_count INTEGER NOT NULL DEFAULT 0,"))
+    con.execute(V1_INGREDIENTS.replace("ingredient_id TEXT,", "ingredient_id TEXT, is_staple INTEGER NOT NULL DEFAULT 0,"))
+    for r in records():
+        con.execute("INSERT INTO source_records VALUES (?, ?, ?, ?, ?)",
+                    (r.provider, r.provider_recipe_id, r.payload, r.content_hash, r.retrieved_at))
+    con.commit()
+    before = con.execute("SELECT * FROM source_records ORDER BY provider_recipe_id").fetchall()
+    con.close()
+    library = RecipeLibrary(SQLiteRecipeRepository(path))
+    assert library.repo.derived_fingerprint("themealdb") is None
+    library.ensure_current()
+    assert library.summary("themealdb").recipes == 6
+    assert ids(library.candidates("themealdb", ["chicken", "rice", "spinach"]))[0] == "themealdb:101"
+    con = sqlite3.connect(path)
+    assert con.execute("SELECT meta_value FROM library_meta WHERE meta_key = 'schema_version'").fetchone()[0] == "3"
+    assert con.execute("SELECT * FROM source_records ORDER BY provider_recipe_id").fetchall() == before
+    assert con.execute("SELECT required_count, required_linked_count FROM recipes WHERE recipe_id = 'themealdb:100'").fetchone() == (4, 4)
 
 
 # ---------------------------------------------------------------- SKH-37c: occasion and dish filters from storage
@@ -498,3 +527,79 @@ def test_stored_tags_keep_their_basis(lib):
     con = sqlite3.connect(lib.repo.path)
     rows = set(con.execute("SELECT facet, tag_value, basis FROM recipe_tags WHERE recipe_id = 'themealdb:101'").fetchall())
     assert {("dish", "chicken", "provider"), ("dish", "rice", "rule"), ("occasion", "dinner", "rule")} <= rows
+
+
+# ---------------------------------------------------------------- Dec 13: preselection uses matching's full order
+def _inv(ids_):
+    return [{"id": i, "ingredient_id": i, "display_name": i, "availability": "available",
+             "quantity": {"amount": None, "unit": None, "accuracy": "unknown"}, "low_stock_threshold": None} for i in ids_]
+
+
+def _top(recipes, kitchen, assume_staples, n=10):
+    from app.matching import match_recipes
+    from app.models import MatchRequest
+    req = MatchRequest(inventory=_inv(kitchen), assume_staples=assume_staples)
+    return [m.recipe_id for m in match_recipes(recipes, req).matches[:n]]
+
+
+@pytest.mark.parametrize("assume_staples", [False, True])
+def test_limit_never_cuts_off_a_fully_checkable_recipe(tmp_path, assume_staples):
+    # 70 cookable recipes each with one line outside the catalog, and one cookable recipe whose every line can be
+    # checked. matching.py ranks the fully checkable one first (fewer can't-check lines); before Dec 13 the
+    # preselection broke this tie by "most kitchen ingredients used" and cut it off (Biscuits II, Shortbread).
+    busy = _many("5", 70, ["Chicken", "Rice", "Onion", "Garlic", "Dragon Fruit Paste"])
+    full = meal("600", "Plain Chicken Rice", ["Chicken", "Rice", "Onion"])
+    library = RecipeLibrary(SQLiteRecipeRepository(tmp_path / "full.sqlite3"))
+    library.import_records("themealdb", records(busy + [full]), complete=True)
+    kitchen = ["chicken", "rice", "onion", "garlic"]
+    got = library.candidates("themealdb", kitchen, DiscoveryFilters(assume_staples=assume_staples), limit=60)
+    assert "themealdb:600" in ids(got) and _top(got, kitchen, assume_staples, 1) == ["themealdb:600"]
+
+
+def _wikibooks_page(pageid: int, title: str, lines: list[str]) -> dict:
+    text = "== Ingredients ==\n" + "\n".join(f"* {ln}" for ln in lines) + \
+           "\n== Procedure ==\n# Mix everything together well.\n# Cook it until it is done.\n"
+    return {"pageid": pageid, "title": f"Cookbook:{title}", "revid": 1000 + pageid, "categories": ["Recipes for bread"],
+            "baking_types": [], "wikitext": text}
+
+
+@pytest.mark.parametrize("assume_staples", [False, True])
+def test_optional_lines_do_not_count_in_the_preselection(tmp_path, assume_staples):
+    # 70 recipes miss nothing required but each has an optional garnish the kitchen lacks; one recipe needs a
+    # required item the kitchen lacks. matching.py ignores optional lines, so the 70 are all cookable.
+    pages = [_wikibooks_page(700 + k, f"Garnished {k:02d}", ["2 cups flour", "1 cup milk", "2 eggs", "1 tbsp butter (optional)"])
+             for k in range(70)]
+    pages.append(_wikibooks_page(100, "Needs Sugar", ["2 cups flour", "1 cup milk", "2 eggs", "1 cup sugar"]))
+    library = RecipeLibrary(SQLiteRecipeRepository(tmp_path / "opt.sqlite3"))
+    library.import_records("wikibooks", [derive.source_record("wikibooks", str(p["pageid"]), p, T0) for p in pages], complete=True)
+    got = ids(library.candidates("wikibooks", ["flour", "milk", "egg"], DiscoveryFilters(assume_staples=assume_staples), limit=60))
+    assert len(got) == 60 and "wikibooks:100" not in got     # its id sorts first: only the order keeps it out
+
+
+def _varied_meals():
+    """A deterministic mix of ties: shared ingredients, lines outside the catalog, staples, both orders of titles."""
+    import random
+    rng = random.Random(13)
+    pool = ["Chicken", "Rice", "Onion", "Garlic", "Eggs", "Milk", "Butter", "Flour", "Sugar", "Tomato", "Spinach", "Carrot",
+            "Potato", "Beef", "Cheese", "Lemon", "Salt", "Olive Oil", "Water", "Pepper"]
+    unknown = ["Dragon Fruit Paste", "Yuzu Kosho", "Cake Mix", "Sumac Dust", "Gochugaru Flakes"]
+    out = []
+    for k in range(160):
+        lines = rng.sample(pool, rng.randint(2, 6)) + rng.sample(unknown, rng.choice([0, 0, 1, 2]))
+        out.append(meal(f"8{k:03d}", f"{rng.choice('ABCDE')} Dish {k:03d}", lines))
+    return out
+
+
+@pytest.mark.parametrize("kitchen", [
+    ["chicken", "rice", "onion", "garlic"], ["egg", "milk", "butter", "flour", "sugar"], ["tomato", "spinach", "cheese"],
+    ["beef", "potato", "carrot", "onion", "salt", "oil"], ["lemon", "chicken"],
+])
+@pytest.mark.parametrize("assume_staples", [False, True])
+def test_the_limited_preselection_gives_the_same_top_ten_as_matching_everything(tmp_path, kitchen, assume_staples):
+    library = RecipeLibrary(SQLiteRecipeRepository(tmp_path / "varied.sqlite3"))
+    library.import_records("themealdb", records(_varied_meals()), complete=True)
+    f = DiscoveryFilters(assume_staples=assume_staples)
+    limited = library.candidates("themealdb", kitchen, f, limit=10)       # exactly the ten shown first
+    everything = library.candidates("themealdb", kitchen, f, limit=10_000)
+    assert len(everything) > 20
+    assert _top(limited, kitchen, assume_staples) == _top(everything, kitchen, assume_staples)
